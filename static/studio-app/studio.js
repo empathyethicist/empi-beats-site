@@ -188,12 +188,14 @@
   async function loadNotes(id) {
     const list = $('#notes'); list.replaceChildren();
     try {
-      const { feedback = [] } = await api(`/api/feedback?project=${id}`);
+      const { feedback = [], replies = [] } = await api(`/api/feedback?project=${id}`);
       if (!feedback.length) list.append(el('li', { class: 'empty', text: 'No notes yet. Tap Note while it plays.' }));
-      for (const f of feedback) addNote(f);
+      for (const f of feedback) { addNote(f); const r = replies.find((x) => x.to === `${f.project}:${f.at}`); if (r) addReply(r); }
     } catch (e) { list.append(el('li', { class: 'state', text: `Notes did not load (${e.message}).` })); }
   }
   const VERDICT = { love: 'Love it', fine: 'Fine', fix: 'Needs work' };
+  // EMPI's answer to a note: what it understood and what it will do.
+  function addReply(r) { $('#notes').append(el('li', { class: 'change reply' }, face('excited'), el('div', { class: 'bubble' }, el('span', { class: 'bar-at', text: 'EMPI' }), el('p', { text: r.text })))); }
   function addNote(f) {
     const list = $('#notes'); list.querySelector('.empty')?.remove();
     list.append(el('li', { class: 'note' }, el('span', { class: 'you', 'aria-hidden': 'true', text: 'You' }),
@@ -272,7 +274,7 @@
     const body = { project: S.project.id, bar: Number($('#note').dataset.bar), lane: f.get('lane') || null, verdict: f.get('verdict') || null, text: (f.get('text') || '').trim() };
     if (!body.verdict && !body.text) { st.textContent = 'Pick how it is, or say something.'; st.setAttribute('data-error', ''); return; }
     btn.disabled = true; btn.textContent = 'Sending';
-    try { const r = await api('/api/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); addNote(r.record); st.textContent = 'EMPI has it.'; st.removeAttribute('data-error'); e.target.reset(); setTimeout(() => $('#note').close(), 700); }
+    try { const r = await api('/api/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); addNote(r.record); if (r.reply) addReply(r.reply); st.textContent = r.reply ? 'EMPI answered below.' : 'EMPI has it.'; st.removeAttribute('data-error'); e.target.reset(); setTimeout(() => $('#note').close(), 700); }
     catch (err) { st.textContent = `Not sent (${err.message}). Try again.`; st.setAttribute('data-error', ''); }
     finally { btn.disabled = false; btn.textContent = 'Send to EMPI'; }
   });
