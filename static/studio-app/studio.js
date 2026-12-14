@@ -56,7 +56,7 @@
       const form = p.sections || {}; const bars = form.section_bars || 4; const labels = form.sections || [];
       S.sections = []; labels.forEach((k, i) => { const last = S.sections[S.sections.length - 1]; if (last && last.kind === k) last.bars += bars; else S.sections.push({ kind: k, start: i * bars + 1, bars }); });
       S.totalBars = labels.length * bars; S.duration = S.map.secOfBar(S.totalBars + 1);
-      renderHead(p); renderStrip(p); renderArrangement(p); renderLanes(p); renderChanges(p); loadNotes(id); buildNoteLanes();
+      renderHead(p); renderStrip(p); renderLanes(p); renderChanges(p); loadNotes(id); buildNoteLanes();
       S.master = mediaEl(`/media/${id}/${p.master}`); S.lanes = {};
       for (const l of p.lanes) S.lanes[l.lane] = mediaEl(`/media/${id}/${l.file}`);
       updateMode(); tick(true);
@@ -88,6 +88,9 @@
       const b = el('button', { type: 'button', class: 'sec', 'data-kind': s.kind, style: `flex:${(t1 - t0).toFixed(3)} 1 0`, 'aria-label': `${s.kind}, bars ${s.start} to ${s.start + s.bars - 1}` }, el('span', { text: s.kind }));
       b.addEventListener('click', () => seek(t0, true));
       strip.append(b);
+      b.title = s.kind;
+      // A section's name shows when it fits; a narrow chip keeps its colour (hooks warm) and its tooltip.
+      requestAnimationFrame(() => { const sp = b.querySelector('span'); if (sp.scrollWidth > b.clientWidth - 2) b.setAttribute('data-quiet', ''); else b.removeAttribute('data-quiet'); });
     }
   }
 
@@ -107,9 +110,17 @@
       const s = el('button', { type: 'button', class: 'tog', 'aria-pressed': 'false', 'aria-label': `Solo ${LANE_NAME[l]}`, text: 'S' });
       m.addEventListener('click', () => { toggle(S.mute, l); m.setAttribute('aria-pressed', String(S.mute.has(l))); updateMode(); });
       s.addEventListener('click', () => { toggle(S.solo, l); s.setAttribute('aria-pressed', String(S.solo.has(l))); updateMode(); });
-      const head = el('div', { class: 'mt-head', title: sound[l] || '' },
-        el('span', { class: 'mt-name' }, el('i', { class: 'lane-sw', 'aria-hidden': 'true' }), el('span', { text: LANE_NAME[l] })),
-        el('div', { class: 'meter', 'aria-hidden': 'true' }, el('i')), el('span', { class: 'ms' }, m, s));
+      // Tap a part's name to hear it alone; tap again for the full mix.
+      const name = el('button', { type: 'button', class: 'mt-name', 'aria-pressed': 'false', 'aria-label': `Hear ${LANE_NAME[l]} alone${sound[l] ? ` (${sound[l]})` : ''}` },
+        el('i', { class: 'lane-sw', 'aria-hidden': 'true' }), el('span', { text: LANE_NAME[l] }));
+      name.addEventListener('click', () => {
+        const only = S.solo.size === 1 && S.solo.has(l);
+        S.solo.clear(); if (!only) S.solo.add(l);
+        document.querySelectorAll('.mt-name').forEach((n) => n.setAttribute('aria-pressed', String(n === name && !only)));
+        document.querySelectorAll('.mt-head .tog[aria-label^="Solo"]').forEach((t) => t.setAttribute('aria-pressed', String(S.solo.has(t.closest('.mt-row').dataset.lane))));
+        updateMode();
+      });
+      const head = el('div', { class: 'mt-head', title: sound[l] || '' }, name, el('span', { class: 'ms' }, m, s));
       const canvas = el('canvas', { 'aria-label': `${LANE_NAME[l]}${sound[l] ? `: ${sound[l]}` : ''}`, role: 'img' });
       const track = el('div', { class: 'mt-track' }, canvas);
       // Tap a track to play from there.
@@ -125,43 +136,6 @@
     redraw();
   }
 
-  // The song map: for each part, where it plays (4-bar blocks where its level is more than a whisper
-  // of its loudest), joined into named bars; the sections as labelled columns behind.
-  function renderArrangement(p) {
-    const grid = $('#arr'); grid.replaceChildren();
-    const per = (p.sections && p.sections.section_bars) || 4; const blocks = Math.ceil(S.totalBars / per);
-    grid.style.setProperty('--blocks', blocks);
-    const lanes = LANES.map((l) => p.lanes.find((x) => x.lane === l)).filter(Boolean);
-    const rows = lanes.length + 1;
-    for (const s of S.sections) {
-      const col = `${2 + (s.start - 1) / per} / span ${s.bars / per}`;
-      grid.append(el('span', { class: 'arr-band', 'data-kind': s.kind, style: `grid-column: ${col}; grid-row: 1 / ${rows + 1}` }));
-      grid.append(el('span', { class: 'arr-sec', 'data-kind': s.kind, style: `grid-column: ${col}`, text: s.kind }));
-    }
-    lanes.forEach((lane, i) => {
-      const l = lane.lane; const row = i + 2; const env = lane.env || []; const step = lane.env_step || 0.25;
-      const level = []; for (let b = 0; b < blocks; b++) {
-        const t0 = S.map.secOfBar(b * per + 1); const t1 = S.map.secOfBar((b + 1) * per + 1);
-        const seg = env.slice(Math.floor(t0 / step), Math.max(Math.floor(t0 / step) + 1, Math.floor(t1 / step)));
-        level.push(seg.length ? seg.reduce((x, v) => x + v, 0) / seg.length : 0);
-      }
-      const top = Math.max(0.01, ...level);
-      grid.append(el('span', { class: 'arr-lane', style: `grid-row: ${row}; grid-column: 1; --lane: var(--lane-${l})` }, el('i', { class: 'lane-sw', 'aria-hidden': 'true' }), el('span', { text: LANE_NAME[l] })));
-      let b = 0;
-      while (b < blocks) {
-        if (level[b] / top <= 0.12) { b++; continue; }
-        const s0 = b; while (b < blocks && level[b] / top > 0.12) b++;
-        const bar0 = s0 * per + 1; const bar1 = b * per;
-        const clip = el('button', { type: 'button', class: 'clip', style: `grid-row: ${row}; grid-column: ${2 + s0} / span ${b - s0}; --lane: var(--lane-${l})`,
-          'aria-label': `${LANE_NAME[l]} plays bars ${bar0} to ${bar1}. Play from bar ${bar0}.`, text: b - s0 >= 2 ? LANE_NAME[l] : '' });
-        clip.addEventListener('click', () => seek(S.map.secOfBar(bar0), true));
-        grid.append(clip);
-      }
-    });
-    grid.onclick = (e) => { if (e.target.closest('.clip')) return; const r = grid.getBoundingClientRect(); const head = grid.querySelector('.arr-lane'); const x0 = head ? head.getBoundingClientRect().right - r.left : 0; const f = (e.clientX - r.left - x0) / (r.width - x0); if (f >= 0) seek(f * S.duration, true); };
-    if (!$('#arr-play')) $('.arr-wrap').append(el('span', { class: 'arr-play', id: 'arr-play', 'aria-hidden': 'true' }));
-  }
-
   // A lane's sound as rounded clips (where it plays) with its waveform inside, on the song's timeline.
   function drawTrack(canvas, lane, l) {
     const env = lane.env || []; const step = lane.env_step || 0.25;
@@ -169,7 +143,7 @@
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
     const g = canvas.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, w, h);
-    const color = getComputedStyle(canvas).getPropertyValue(`--lane-${l}`).trim() || '#d49050';
+    const cs = getComputedStyle(canvas); const color = cs.getPropertyValue(`--lane-${l}`).trim() || '#d49050'; const ink = cs.getPropertyValue('--color-paper').trim() || '#0a0f1a';
     const xOf = (t) => (t / S.duration) * w;
     // clips: runs where the lane sounds, short gaps bridged
     const on = env.map((v) => v > 0.04); const clips = []; let start = -1; let gap = 0;
@@ -178,11 +152,13 @@
     const r = Math.min(10, h / 4);
     for (const [a, b] of clips) {
       const x0 = xOf(a * step); const x1 = Math.max(x0 + 3, xOf(b * step));
-      g.globalAlpha = 0.2; g.fillStyle = color; g.beginPath(); g.roundRect(x0, 1, x1 - x0, h - 2, r); g.fill();
-      g.globalAlpha = 0.9; g.beginPath();
+      // The part, solid where it plays; its waveform drawn into it.
+      g.globalAlpha = 0.9; g.fillStyle = color; g.beginPath(); g.roundRect(x0, 1, x1 - x0, h - 2, r); g.fill();
+      g.save(); g.beginPath(); g.roundRect(x0, 1, x1 - x0, h - 2, r); g.clip();
+      g.globalAlpha = 0.45; g.fillStyle = ink; g.beginPath();
       const mid = h / 2; const amp = (h / 2 - 5);
       for (let x = Math.floor(x0); x <= x1; x++) { const v = env[Math.min(env.length - 1, Math.floor((x / w) * S.duration / step))] || 0; const y = Math.max(0.5, v * amp); g.rect(x, mid - y, 1, y * 2); }
-      g.fill();
+      g.fill(); g.restore();
     }
     g.globalAlpha = 1;
   }
@@ -235,7 +211,7 @@
   const lanesMode = () => S.mute.size > 0 || S.solo.size > 0;
   function audible(l) { return S.solo.size ? S.solo.has(l) : !S.mute.has(l); }
   function updateMode() {
-    $('#mode').textContent = lanesMode() ? 'Playing the lanes (dry of the room and the master)' : 'Playing the full mix';
+    const solo = [...S.solo]; $('#mode').textContent = solo.length === 1 && !S.mute.size ? `Hearing ${LANE_NAME[solo[0]]} alone. Tap it again for the full mix.` : lanesMode() ? 'Hearing the parts you chose (without the room and master).' : 'Playing the full mix. Tap a part to hear it alone.';
     document.querySelectorAll('.mt-row').forEach((n) => { if (lanesMode() && !audible(n.dataset.lane)) n.setAttribute('data-silent', ''); else n.removeAttribute('data-silent'); });
     for (const [l, a] of Object.entries(S.lanes)) a.muted = !audible(l);
     if (S.playing) { const t = now(); pauseAll(); startAt(t); } else tick(true);
@@ -268,8 +244,6 @@
     $('#playhead').style.transform = `translateX(${x.toFixed(1)}px)`;
     $('#bar-now').textContent = `Bar ${bar}`; $('#section-now').textContent = sec ? sec.kind : '';
     document.querySelectorAll('.sec').forEach((n, i) => n.setAttribute('aria-current', String(S.sections[i] === sec)));
-    const ap = $('#arr-play'); const ag = $('#arr'); const ah = ag && ag.querySelector('.arr-lane');
-    if (ap && ah && S.duration) { const x0 = ah.getBoundingClientRect().right - ag.getBoundingClientRect().left; const w = ag.clientWidth - x0; ap.style.transform = `translateX(${(ag.offsetLeft + x0 + (t / S.duration) * w).toFixed(1)}px)`; }
     if (S.loop && sec && S.playing && t >= S.map.secOfBar(sec.start + sec.bars) - 0.03) seek(S.map.secOfBar(sec.start));
     if (S.playing && lanesMode() && performance.now() - lastSync > 1000) { lastSync = performance.now(); const ref = t; for (const a of Object.values(S.lanes)) if (Math.abs(a.currentTime - ref) > 0.03) a.currentTime = ref; }
     for (const l of Object.keys(S.lanes)) {
@@ -342,6 +316,8 @@
   $('#to-section').addEventListener('click', () => { const sec = sectionAt(S.map ? S.map.barAt(now()) : 1); if (sec) seek(S.map.secOfBar(sec.start)); });
   $('#loop').addEventListener('click', (e) => { S.loop = !S.loop; e.currentTarget.setAttribute('aria-pressed', String(S.loop)); });
   $('#open-note').addEventListener('click', openNote);
+  $('#mixer').addEventListener('click', (e) => { const mt = $('#mt'); const on = !mt.hasAttribute('data-mixer'); if (on) mt.setAttribute('data-mixer', ''); else mt.removeAttribute('data-mixer');
+    e.currentTarget.setAttribute('aria-pressed', String(on)); requestAnimationFrame(() => { redraw(); tick(true); }); });
   $('#zoom').addEventListener('click', (e) => { const mt = $('#mt'); const z = !mt.hasAttribute('data-zoom'); if (z) mt.setAttribute('data-zoom', ''); else mt.removeAttribute('data-zoom');
     e.currentTarget.setAttribute('aria-pressed', String(z)); e.currentTarget.textContent = z ? 'Zoom out' : 'Zoom in'; requestAnimationFrame(() => { redraw(); tick(true); }); });
   let rz = 0; window.addEventListener('resize', () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { redraw(); tick(true); }); });
