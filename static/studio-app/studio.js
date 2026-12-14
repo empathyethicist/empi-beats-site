@@ -125,36 +125,41 @@
     redraw();
   }
 
-  // The arrangement grid: one pad per lane per 4-bar block, lit where the part plays (its loudness
-  // in that block against its loudest block), the section names along the top.
+  // The song map: for each part, where it plays (4-bar blocks where its level is more than a whisper
+  // of its loudest), joined into named bars; the sections as labelled columns behind.
   function renderArrangement(p) {
     const grid = $('#arr'); grid.replaceChildren();
     const per = (p.sections && p.sections.section_bars) || 4; const blocks = Math.ceil(S.totalBars / per);
     grid.style.setProperty('--blocks', blocks);
-    grid.append(el('span', { 'aria-hidden': 'true' }));
-    for (const s of S.sections) grid.append(el('span', { class: 'arr-sec', 'data-kind': s.kind, style: `grid-column: ${2 + (s.start - 1) / per} / span ${s.bars / per}`, text: s.kind }));
-    grid.append(el('span', { class: 'arr-num', style: 'grid-row: 2; grid-column: 1' }));
-    for (let b = 0; b < blocks; b++) grid.append(el('span', { class: 'arr-num', style: `grid-column: ${2 + b}`, text: b % 2 === 0 ? String(b * per + 1) : '' }));
-    S.pads = [];
-    for (const l of LANES) {
-      const lane = p.lanes.find((x) => x.lane === l); if (!lane) continue;
-      const env = lane.env || []; const step = lane.env_step || 0.25;
+    const lanes = LANES.map((l) => p.lanes.find((x) => x.lane === l)).filter(Boolean);
+    const rows = lanes.length + 1;
+    for (const s of S.sections) {
+      const col = `${2 + (s.start - 1) / per} / span ${s.bars / per}`;
+      grid.append(el('span', { class: 'arr-band', 'data-kind': s.kind, style: `grid-column: ${col}; grid-row: 1 / ${rows + 1}` }));
+      grid.append(el('span', { class: 'arr-sec', 'data-kind': s.kind, style: `grid-column: ${col}`, text: s.kind }));
+    }
+    lanes.forEach((lane, i) => {
+      const l = lane.lane; const row = i + 2; const env = lane.env || []; const step = lane.env_step || 0.25;
       const level = []; for (let b = 0; b < blocks; b++) {
         const t0 = S.map.secOfBar(b * per + 1); const t1 = S.map.secOfBar((b + 1) * per + 1);
         const seg = env.slice(Math.floor(t0 / step), Math.max(Math.floor(t0 / step) + 1, Math.floor(t1 / step)));
-        level.push(seg.length ? seg.reduce((a, v) => a + v, 0) / seg.length : 0);
+        level.push(seg.length ? seg.reduce((x, v) => x + v, 0) / seg.length : 0);
       }
       const top = Math.max(0.01, ...level);
-      grid.append(el('span', { class: 'arr-lane', role: 'rowheader', style: `--lane: var(--lane-${l})` }, el('i', { class: 'lane-sw', 'aria-hidden': 'true' }), el('span', { text: LANE_NAME[l] })));
-      level.forEach((v, b) => {
-        const on = v / top > 0.12; const bar = b * per + 1;
-        const pad = el('button', { type: 'button', class: 'pad', style: `--lane: var(--lane-${l}); --level: ${(0.35 + 0.65 * Math.min(1, v / top)).toFixed(2)}`, 'data-on': on || null,
-          'aria-label': `${LANE_NAME[l]}, bars ${bar} to ${bar + per - 1}: ${on ? 'plays' : 'rests'}` });
-        pad.addEventListener('click', () => seek(S.map.secOfBar(bar), true));
-        grid.append(pad); S.pads.push({ pad, b });
-      });
-    }
-    S.padsPer = per;
+      grid.append(el('span', { class: 'arr-lane', style: `grid-row: ${row}; grid-column: 1; --lane: var(--lane-${l})` }, el('i', { class: 'lane-sw', 'aria-hidden': 'true' }), el('span', { text: LANE_NAME[l] })));
+      let b = 0;
+      while (b < blocks) {
+        if (level[b] / top <= 0.12) { b++; continue; }
+        const s0 = b; while (b < blocks && level[b] / top > 0.12) b++;
+        const bar0 = s0 * per + 1; const bar1 = b * per;
+        const clip = el('button', { type: 'button', class: 'clip', style: `grid-row: ${row}; grid-column: ${2 + s0} / span ${b - s0}; --lane: var(--lane-${l})`,
+          'aria-label': `${LANE_NAME[l]} plays bars ${bar0} to ${bar1}. Play from bar ${bar0}.`, text: b - s0 >= 2 ? LANE_NAME[l] : '' });
+        clip.addEventListener('click', () => seek(S.map.secOfBar(bar0), true));
+        grid.append(clip);
+      }
+    });
+    grid.onclick = (e) => { if (e.target.closest('.clip')) return; const r = grid.getBoundingClientRect(); const head = grid.querySelector('.arr-lane'); const x0 = head ? head.getBoundingClientRect().right - r.left : 0; const f = (e.clientX - r.left - x0) / (r.width - x0); if (f >= 0) seek(f * S.duration, true); };
+    if (!$('#arr-play')) $('.arr-wrap').append(el('span', { class: 'arr-play', id: 'arr-play', 'aria-hidden': 'true' }));
   }
 
   // A lane's sound as rounded clips (where it plays) with its waveform inside, on the song's timeline.
@@ -263,8 +268,8 @@
     $('#playhead').style.transform = `translateX(${x.toFixed(1)}px)`;
     $('#bar-now').textContent = `Bar ${bar}`; $('#section-now').textContent = sec ? sec.kind : '';
     document.querySelectorAll('.sec').forEach((n, i) => n.setAttribute('aria-current', String(S.sections[i] === sec)));
-    const blk = Math.floor((bar - 1) / (S.padsPer || 4));
-    if (S.blk !== blk) { S.blk = blk; for (const { pad, b } of S.pads || []) { if (b === blk) pad.setAttribute('data-now', ''); else pad.removeAttribute('data-now'); } }
+    const ap = $('#arr-play'); const ag = $('#arr'); const ah = ag && ag.querySelector('.arr-lane');
+    if (ap && ah && S.duration) { const x0 = ah.getBoundingClientRect().right - ag.getBoundingClientRect().left; const w = ag.clientWidth - x0; ap.style.transform = `translateX(${(ag.offsetLeft + x0 + (t / S.duration) * w).toFixed(1)}px)`; }
     if (S.loop && sec && S.playing && t >= S.map.secOfBar(sec.start + sec.bars) - 0.03) seek(S.map.secOfBar(sec.start));
     if (S.playing && lanesMode() && performance.now() - lastSync > 1000) { lastSync = performance.now(); const ref = t; for (const a of Object.values(S.lanes)) if (Math.abs(a.currentTime - ref) > 0.03) a.currentTime = ref; }
     for (const l of Object.keys(S.lanes)) {
