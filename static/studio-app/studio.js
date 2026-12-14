@@ -25,7 +25,7 @@
   }
 
   const S = { project: null, map: null, sections: [], totalBars: 0, duration: 0, playing: false, loop: false,
-    mute: new Set(), solo: new Set(), master: null, lanes: {}, ctx: null, nodes: {}, raf: 0, pos: 0 };
+    mute: new Set(), solo: new Set(), master: null, lanes: {}, ctx: null, nodes: {}, raf: 0, pos: 0, draws: [] };
 
   // ---- library ----
   async function loadLibrary() {
@@ -45,7 +45,7 @@
 
   // ---- project ----
   async function open(id) {
-    stop(); S.pos = 0; S.mute.clear(); S.solo.clear(); S.ctx = null; S.nodes = {};
+    stop(); S.pos = 0; S.mute.clear(); S.solo.clear(); S.ctx = null; S.nodes = {}; S.draws = [];
     const main = $('#main'); main.setAttribute('aria-busy', 'true');
     try {
       const p = await api(`/api/projects/${id}`);
@@ -89,34 +89,68 @@
       b.addEventListener('click', () => seek(t0, true));
       strip.append(b);
     }
-    const marks = $('#marks'); marks.replaceChildren();
-    for (const c of p.changes || []) if (c.bar > 1) marks.append(el('i', { style: `left:${(S.map.secOfBar(c.bar) / S.duration * 100).toFixed(3)}%` }));
   }
 
   function renderLanes(p) {
     const list = $('#lanes'); list.replaceChildren();
     const sound = {};
     for (const c of p.changes || []) if (c.kind === 'sound' && c.lane) sound[c.lane] = c.text.replace(/^[a-z]+: /, '');
-    // The other lanes name the instrument playing them (the orchestra in the session).
     const orch = (((p.session || {}).stages || {}).chords || {}).orchestra || {};
     const inst = (o) => (o && o.instrument ? String(o.instrument).split(':').pop().replace(/_/g, ' ') + (o.morph && o.morph.length ? `, ${o.morph.join(' ')}` : '') : null);
     sound.bass = sound.bass || inst(orch.bass); sound.chords = sound.chords || inst(orch.chords); sound.lead = sound.lead || inst(orch.melody);
     sound.music = sound.music || 'risers, impacts, counter-melody';
-    const have = new Set(p.lanes.map((l) => l.lane));
-    if (!have.size) { list.append(el('li', { class: 'empty', text: 'This project has no separate lanes; the full mix plays.' })); return; }
+    const byLane = Object.fromEntries(p.lanes.map((l) => [l.lane, l]));
+    if (!p.lanes.length) { list.append(el('li', { class: 'empty', text: 'This project has no separate lanes; the full mix plays.' })); return; }
     for (const l of LANES) {
-      if (!have.has(l)) continue;
+      const lane = byLane[l]; if (!lane) continue;
       const m = el('button', { type: 'button', class: 'tog', 'aria-pressed': 'false', 'aria-label': `Mute ${LANE_NAME[l]}`, text: 'M' });
       const s = el('button', { type: 'button', class: 'tog', 'aria-pressed': 'false', 'aria-label': `Solo ${LANE_NAME[l]}`, text: 'S' });
       m.addEventListener('click', () => { toggle(S.mute, l); m.setAttribute('aria-pressed', String(S.mute.has(l))); updateMode(); });
       s.addEventListener('click', () => { toggle(S.solo, l); s.setAttribute('aria-pressed', String(S.solo.has(l))); updateMode(); });
-      const meter = el('div', { class: 'meter', 'aria-hidden': 'true' }, el('i'));
-      list.append(el('li', { class: 'lane', 'data-lane': l, style: `--lane: var(--lane-${l})` },
-        el('span', { class: 'lane-sw', 'aria-hidden': 'true' }),
-        el('span', { class: 'lane-name' }, el('b', { text: LANE_NAME[l] }), el('small', { text: sound[l] || ' ' }), meter),
-        el('span', { class: 'ms' }, m, s)));
+      const head = el('div', { class: 'mt-head', title: sound[l] || '' },
+        el('span', { class: 'mt-name' }, el('i', { class: 'lane-sw', 'aria-hidden': 'true' }), el('span', { text: LANE_NAME[l] })),
+        el('div', { class: 'meter', 'aria-hidden': 'true' }, el('i')), el('span', { class: 'ms' }, m, s));
+      const canvas = el('canvas', { 'aria-label': `${LANE_NAME[l]}${sound[l] ? `: ${sound[l]}` : ''}`, role: 'img' });
+      const track = el('div', { class: 'mt-track' }, canvas);
+      // Tap a track to play from there.
+      track.addEventListener('click', (e) => { if (e.target.closest('.mt-mark')) return; const r = track.getBoundingClientRect(); seek((e.clientX - r.left) / r.width * S.duration, true); });
+      for (const c of (p.changes || []).filter((c) => c.lane === l && c.bar > 1)) {
+        const mk = el('button', { type: 'button', class: 'mt-mark', style: `left:${(S.map.secOfBar(c.bar) / S.duration * 100).toFixed(3)}%`, 'aria-label': `Bar ${c.bar}: ${c.text}`, title: `Bar ${c.bar}: ${c.text}` });
+        mk.addEventListener('click', () => seek(S.map.secOfBar(c.bar), true));
+        track.append(mk);
+      }
+      list.append(el('li', { class: 'mt-row', 'data-lane': l, style: `--lane: var(--lane-${l})` }, head, track));
+      S.draws.push(() => drawTrack(canvas, lane, l));
     }
+    redraw();
   }
+
+  // A lane's sound as rounded clips (where it plays) with its waveform inside, on the song's timeline.
+  function drawTrack(canvas, lane, l) {
+    const env = lane.env || []; const step = lane.env_step || 0.25;
+    const w = canvas.clientWidth; const h = canvas.clientHeight; if (!w || !h) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    const g = canvas.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, w, h);
+    const color = getComputedStyle(canvas).getPropertyValue(`--lane-${l}`).trim() || '#d49050';
+    const xOf = (t) => (t / S.duration) * w;
+    // clips: runs where the lane sounds, short gaps bridged
+    const on = env.map((v) => v > 0.04); const clips = []; let start = -1; let gap = 0;
+    on.forEach((v, i) => { if (v) { if (start < 0) start = i; gap = 0; } else if (start >= 0 && ++gap > 8) { clips.push([start, i - gap + 1]); start = -1; gap = 0; } });
+    if (start >= 0) clips.push([start, env.length]);
+    const r = Math.min(10, h / 4);
+    for (const [a, b] of clips) {
+      const x0 = xOf(a * step); const x1 = Math.max(x0 + 3, xOf(b * step));
+      g.globalAlpha = 0.2; g.fillStyle = color; g.beginPath(); g.roundRect(x0, 1, x1 - x0, h - 2, r); g.fill();
+      g.globalAlpha = 0.9; g.beginPath();
+      const mid = h / 2; const amp = (h / 2 - 5);
+      for (let x = Math.floor(x0); x <= x1; x++) { const v = env[Math.min(env.length - 1, Math.floor((x / w) * S.duration / step))] || 0; const y = Math.max(0.5, v * amp); g.rect(x, mid - y, 1, y * 2); }
+      g.fill();
+    }
+    g.globalAlpha = 1;
+  }
+  function redraw() { for (const d of S.draws) d(); }
+
   // EMPI's face: excited while the music plays, thoughtful when he has something to ask, otherwise listening.
   function face(mood) { return el('img', { class: 'face', src: `img/empi-${mood}.png`, alt: '', width: '40', height: '40' }); }
   let asking = 0;
@@ -165,7 +199,7 @@
   function audible(l) { return S.solo.size ? S.solo.has(l) : !S.mute.has(l); }
   function updateMode() {
     $('#mode').textContent = lanesMode() ? 'Playing the lanes (dry of the room and the master)' : 'Playing the full mix';
-    document.querySelectorAll('.lane').forEach((n) => { if (lanesMode() && !audible(n.dataset.lane)) n.setAttribute('data-silent', ''); else n.removeAttribute('data-silent'); });
+    document.querySelectorAll('.mt-row').forEach((n) => { if (lanesMode() && !audible(n.dataset.lane)) n.setAttribute('data-silent', ''); else n.removeAttribute('data-silent'); });
     for (const [l, a] of Object.entries(S.lanes)) a.muted = !audible(l);
     if (S.playing) { const t = now(); pauseAll(); startAt(t); } else tick(true);
   }
@@ -193,13 +227,14 @@
   function tick(once) {
     const t = now(); if (S.playing) S.pos = t; const bar = S.map ? Math.min(S.totalBars, S.map.barAt(t)) : 1; const sec = sectionAt(bar);
     const strip = $('#strip'); const x = S.duration ? (t / S.duration) * strip.clientWidth : 0;
+    if (S.playing && $('#mt').hasAttribute('data-zoom')) { const mt = $('#mt'); const head = $('.mt-head') ? $('.mt-head').offsetWidth : 0; const vis = mt.clientWidth - head; if (x < mt.scrollLeft || x > mt.scrollLeft + vis - 24) mt.scrollLeft = Math.max(0, x - vis / 3); }
     $('#playhead').style.transform = `translateX(${x.toFixed(1)}px)`;
     $('#bar-now').textContent = `Bar ${bar}`; $('#section-now').textContent = sec ? sec.kind : '';
     document.querySelectorAll('.sec').forEach((n, i) => n.setAttribute('aria-current', String(S.sections[i] === sec)));
     if (S.loop && sec && S.playing && t >= S.map.secOfBar(sec.start + sec.bars) - 0.03) seek(S.map.secOfBar(sec.start));
     if (S.playing && lanesMode() && performance.now() - lastSync > 1000) { lastSync = performance.now(); const ref = t; for (const a of Object.values(S.lanes)) if (Math.abs(a.currentTime - ref) > 0.03) a.currentTime = ref; }
     for (const l of Object.keys(S.lanes)) {
-      const n = S.nodes[l]; const bar = document.querySelector(`.lane[data-lane="${l}"] .meter i`); if (!bar) continue;
+      const n = S.nodes[l]; const bar = document.querySelector(`.mt-row[data-lane="${l}"] .meter i`); if (!bar) continue;
       let level = 0;
       if (n && S.playing && lanesMode() && audible(l)) { n.an.getByteTimeDomainData(n.buf); let peak = 0; for (const v of n.buf) peak = Math.max(peak, Math.abs(v - 128)); level = Math.min(1, peak / 100); }
       bar.style.transform = `scaleX(${level.toFixed(3)})`;
@@ -268,6 +303,9 @@
   $('#to-section').addEventListener('click', () => { const sec = sectionAt(S.map ? S.map.barAt(now()) : 1); if (sec) seek(S.map.secOfBar(sec.start)); });
   $('#loop').addEventListener('click', (e) => { S.loop = !S.loop; e.currentTarget.setAttribute('aria-pressed', String(S.loop)); });
   $('#open-note').addEventListener('click', openNote);
+  $('#zoom').addEventListener('click', (e) => { const mt = $('#mt'); const z = !mt.hasAttribute('data-zoom'); if (z) mt.setAttribute('data-zoom', ''); else mt.removeAttribute('data-zoom');
+    e.currentTarget.setAttribute('aria-pressed', String(z)); e.currentTarget.textContent = z ? 'Zoom out' : 'Zoom in'; requestAnimationFrame(() => { redraw(); tick(true); }); });
+  let rz = 0; window.addEventListener('resize', () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { redraw(); tick(true); }); });
   $('#open-library').addEventListener('click', () => $('#library').showModal());
   $('#open-asks').addEventListener('click', () => { loadAsks(); $('#asks').showModal(); });
   document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => { b.closest('dialog').close(); if (askPlayer) askPlayer.pause(); }));

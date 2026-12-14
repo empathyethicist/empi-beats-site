@@ -24,23 +24,32 @@
     <dl class="facts" id="facts"></dl>
   </section>
 
-  <section class="arrange" aria-label="Arrangement">
-    <div class="strip" id="strip" role="group" aria-label="Sections: tap one to play from it"></div>
-    <div class="marks" id="marks" aria-hidden="true"></div>
-    <div class="playhead" id="playhead" aria-hidden="true"></div>
+  <section class="multi" aria-labelledby="lanes-h">
+    <div class="pane-head">
+      <h2 id="lanes-h">Tracks</h2>
+      <p class="mode" id="mode">Playing the full mix</p>
+      <button class="pill" type="button" id="zoom" aria-pressed="false">Zoom in</button>
+    </div>
+    <div class="mt" id="mt">
+      <div class="mt-grid" id="mt-grid">
+        <div class="mt-corner" aria-hidden="true"></div>
+        <div class="mt-ruler">
+          <div class="strip" id="strip" role="group" aria-label="Sections: tap one to play from it"></div>
+        </div>
+        <ol class="mt-rows" id="lanes" aria-label="Lanes"></ol>
+        <div class="playhead" id="playhead" aria-hidden="true"></div>
+      </div>
+    </div>
   </section>
 
   <div class="panes">
-    <section class="lanes" aria-labelledby="lanes-h">
-      <div class="pane-head"><h2 id="lanes-h">Lanes</h2><p class="mode" id="mode">Playing the full mix</p></div>
-      <ol id="lanes" class="lane-list"></ol>
-    </section>
-
     <section class="changes" aria-labelledby="changes-h">
       <div class="pane-head"><h2 id="changes-h">What EMPI did</h2></div>
       <ol id="changes" class="change-list"></ol>
+    </section>
+    <section class="notes" aria-labelledby="notes-h">
       <div class="pane-head"><h2 id="notes-h">Your notes</h2></div>
-      <ol id="notes" class="note-list" aria-labelledby="notes-h"></ol>
+      <ol id="notes" class="note-list"></ol>
     </section>
   </div>
 </main>
