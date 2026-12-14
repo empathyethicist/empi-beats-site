@@ -169,7 +169,7 @@ button, input, textarea { font: inherit; color: inherit; }
 
 /* The multitrack: lanes on their side across the song. The headers stay pinned on the left while
    the timeline (ruler, tracks, playhead) scrolls when zoomed in. */
-:root { --head-w: 116px; --row-h: 88px; --ruler-h: 64px; }
+:root { --head-w: 116px; --row-h: 88px; --ruler-h: 32px; }
 .multi .pane-head { align-items: center; }
 .mt { overflow-x: auto; overscroll-behavior-x: contain; border-radius: var(--radius-card); background: var(--color-paper-2); box-shadow: var(--edge-light); }
 .mt-grid { position: relative; display: grid; grid-template-columns: var(--head-w) minmax(0, 1fr); min-width: 100%; }
@@ -192,3 +192,21 @@ button, input, textarea { font: inherit; color: inherit; }
 .mt[data-zoom] .mt-grid { width: 320%; }
 @media (min-width: 60rem) { :root { --row-h: 76px; } .mt[data-zoom] .mt-grid { width: 220%; } }
 @media (prefers-reduced-motion: reduce) { .mt-mark:hover { transform: translateX(-50%); } }
+
+/* The arrangement as a pattern grid (playlist / step sequencer, in EMPI's own colours): rows are
+   lanes, columns are 4-bar blocks, the section names run along the top; a lit pad is a block where
+   the part plays, brighter where it plays louder. The current block glows as the song moves. */
+.arr-wrap { overflow-x: auto; border-radius: var(--radius-card); background: var(--color-paper-2); box-shadow: var(--edge-light); padding: var(--space-sm); }
+.arr-grid { display: grid; grid-template-columns: 50px repeat(var(--blocks), minmax(16px, 1fr)); gap: var(--space-3xs); min-width: 100%; }
+.arr-sec { grid-row: 1; align-self: end; min-width: 0; padding: var(--space-2xs) var(--space-xs); border-radius: var(--radius-pill); background: var(--color-paper-3); font-size: var(--text-xs); color: var(--color-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arr-sec[data-kind="hook"], .arr-sec[data-kind="drop"] { background: var(--color-accent-soft); color: var(--color-ink); }
+.arr-num { grid-row: 2; font-size: var(--text-xs); color: var(--color-muted); font-variant-numeric: tabular-nums; text-align: center; }
+.arr-lane { display: flex; align-items: center; gap: var(--space-2xs); font-size: var(--text-xs); color: var(--color-ink-2); min-width: 0; }
+.arr-lane span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pad { aspect-ratio: 1; min-height: 18px; border: 0; padding: 0; border-radius: 30%; background: var(--color-paper-3); cursor: pointer; box-shadow: inset 0 0 0 1px var(--color-rule-2); }
+.pad[data-on] { background: var(--lane); opacity: var(--level); box-shadow: 0 0 8px var(--lane); }
+.pad[data-now] { outline: 2px solid var(--color-ink); outline-offset: 1px; }
+.pad:hover { filter: brightness(1.25); }
+.mt-ruler .sec span { font-size: var(--text-xs); }
+.mt-ruler .sec { padding: 0 var(--space-xs); justify-content: center; border-radius: var(--radius-pill); }
+@media (min-width: 60rem) { .arr-grid { grid-template-columns: 72px repeat(var(--blocks), minmax(24px, 1fr)); gap: var(--space-2xs); } .pad { aspect-ratio: auto; height: 36px; border-radius: var(--radius-part); } }

@@ -45,7 +45,7 @@
 
   // ---- project ----
   async function open(id) {
-    stop(); S.pos = 0; S.mute.clear(); S.solo.clear(); S.ctx = null; S.nodes = {}; S.draws = [];
+    stop(); S.pos = 0; S.mute.clear(); S.solo.clear(); S.ctx = null; S.nodes = {}; S.draws = []; S.blk = -1;
     const main = $('#main'); main.setAttribute('aria-busy', 'true');
     try {
       const p = await api(`/api/projects/${id}`);
@@ -56,7 +56,7 @@
       const form = p.sections || {}; const bars = form.section_bars || 4; const labels = form.sections || [];
       S.sections = []; labels.forEach((k, i) => { const last = S.sections[S.sections.length - 1]; if (last && last.kind === k) last.bars += bars; else S.sections.push({ kind: k, start: i * bars + 1, bars }); });
       S.totalBars = labels.length * bars; S.duration = S.map.secOfBar(S.totalBars + 1);
-      renderHead(p); renderStrip(p); renderLanes(p); renderChanges(p); loadNotes(id); buildNoteLanes();
+      renderHead(p); renderStrip(p); renderArrangement(p); renderLanes(p); renderChanges(p); loadNotes(id); buildNoteLanes();
       S.master = mediaEl(`/media/${id}/${p.master}`); S.lanes = {};
       for (const l of p.lanes) S.lanes[l.lane] = mediaEl(`/media/${id}/${l.file}`);
       updateMode(); tick(true);
@@ -123,6 +123,38 @@
       S.draws.push(() => drawTrack(canvas, lane, l));
     }
     redraw();
+  }
+
+  // The arrangement grid: one pad per lane per 4-bar block, lit where the part plays (its loudness
+  // in that block against its loudest block), the section names along the top.
+  function renderArrangement(p) {
+    const grid = $('#arr'); grid.replaceChildren();
+    const per = (p.sections && p.sections.section_bars) || 4; const blocks = Math.ceil(S.totalBars / per);
+    grid.style.setProperty('--blocks', blocks);
+    grid.append(el('span', { 'aria-hidden': 'true' }));
+    for (const s of S.sections) grid.append(el('span', { class: 'arr-sec', 'data-kind': s.kind, style: `grid-column: ${2 + (s.start - 1) / per} / span ${s.bars / per}`, text: s.kind }));
+    grid.append(el('span', { class: 'arr-num', style: 'grid-row: 2; grid-column: 1' }));
+    for (let b = 0; b < blocks; b++) grid.append(el('span', { class: 'arr-num', style: `grid-column: ${2 + b}`, text: b % 2 === 0 ? String(b * per + 1) : '' }));
+    S.pads = [];
+    for (const l of LANES) {
+      const lane = p.lanes.find((x) => x.lane === l); if (!lane) continue;
+      const env = lane.env || []; const step = lane.env_step || 0.25;
+      const level = []; for (let b = 0; b < blocks; b++) {
+        const t0 = S.map.secOfBar(b * per + 1); const t1 = S.map.secOfBar((b + 1) * per + 1);
+        const seg = env.slice(Math.floor(t0 / step), Math.max(Math.floor(t0 / step) + 1, Math.floor(t1 / step)));
+        level.push(seg.length ? seg.reduce((a, v) => a + v, 0) / seg.length : 0);
+      }
+      const top = Math.max(0.01, ...level);
+      grid.append(el('span', { class: 'arr-lane', role: 'rowheader', style: `--lane: var(--lane-${l})` }, el('i', { class: 'lane-sw', 'aria-hidden': 'true' }), el('span', { text: LANE_NAME[l] })));
+      level.forEach((v, b) => {
+        const on = v / top > 0.12; const bar = b * per + 1;
+        const pad = el('button', { type: 'button', class: 'pad', style: `--lane: var(--lane-${l}); --level: ${(0.35 + 0.65 * Math.min(1, v / top)).toFixed(2)}`, 'data-on': on || null,
+          'aria-label': `${LANE_NAME[l]}, bars ${bar} to ${bar + per - 1}: ${on ? 'plays' : 'rests'}` });
+        pad.addEventListener('click', () => seek(S.map.secOfBar(bar), true));
+        grid.append(pad); S.pads.push({ pad, b });
+      });
+    }
+    S.padsPer = per;
   }
 
   // A lane's sound as rounded clips (where it plays) with its waveform inside, on the song's timeline.
@@ -231,6 +263,8 @@
     $('#playhead').style.transform = `translateX(${x.toFixed(1)}px)`;
     $('#bar-now').textContent = `Bar ${bar}`; $('#section-now').textContent = sec ? sec.kind : '';
     document.querySelectorAll('.sec').forEach((n, i) => n.setAttribute('aria-current', String(S.sections[i] === sec)));
+    const blk = Math.floor((bar - 1) / (S.padsPer || 4));
+    if (S.blk !== blk) { S.blk = blk; for (const { pad, b } of S.pads || []) { if (b === blk) pad.setAttribute('data-now', ''); else pad.removeAttribute('data-now'); } }
     if (S.loop && sec && S.playing && t >= S.map.secOfBar(sec.start + sec.bars) - 0.03) seek(S.map.secOfBar(sec.start));
     if (S.playing && lanesMode() && performance.now() - lastSync > 1000) { lastSync = performance.now(); const ref = t; for (const a of Object.values(S.lanes)) if (Math.abs(a.currentTime - ref) > 0.03) a.currentTime = ref; }
     for (const l of Object.keys(S.lanes)) {
