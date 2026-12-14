@@ -117,6 +117,13 @@
         el('span', { class: 'ms' }, m, s)));
     }
   }
+  // EMPI's face: excited while the music plays, thoughtful when he has something to ask, otherwise listening.
+  function face(mood) { return el('img', { class: 'face', src: `img/empi-${mood}.png`, alt: '', width: '40', height: '40' }); }
+  let asking = 0;
+  function mood() {
+    const m = S.playing ? 'excited' : asking ? 'thoughtful' : 'neutral';
+    const a = $('#avatar'); if (!a.src.endsWith(`empi-${m}.png`)) { a.src = `img/empi-${m}.png`; a.alt = m === 'excited' ? 'EMPI, playing' : m === 'thoughtful' ? 'EMPI, with a question for you' : 'EMPI, listening'; }
+  }
   function toggle(set, v) { if (set.has(v)) set.delete(v); else set.add(v); }
 
   function renderChanges(p) {
@@ -124,11 +131,11 @@
     const items = (p.changes || []).filter((c) => c.kind !== 'sound' || true);
     if (!items.length) { list.append(el('li', { class: 'empty', text: 'Nothing recorded for this render.' })); return; }
     for (const c of items) {
-      const b = el('button', { type: 'button', 'aria-label': `Play from bar ${c.bar}: ${c.text}` }, el('span', { class: 'bar-at', text: `Bar ${c.bar}` }), el('p', { text: c.text }));
+      const b = el('button', { type: 'button', 'aria-label': `Play from bar ${c.bar}: ${c.text}` }, face('neutral'), el('div', { class: 'bubble' }, el('span', { class: 'bar-at', text: `Bar ${c.bar}` }), el('p', { text: c.text })));
       b.addEventListener('click', () => seek(S.map.secOfBar(c.bar), true));
       list.append(el('li', { class: 'change' }, b));
     }
-    for (const f of (p.ear && p.ear.flags) || []) list.append(el('li', { class: 'change' }, el('span', { class: 'bar-at', text: 'Ear' }), el('p', { text: f })));
+    for (const f of (p.ear && p.ear.flags) || []) list.append(el('li', { class: 'change' }, face('thoughtful'), el('div', { class: 'bubble' }, el('span', { class: 'bar-at', text: 'My ear' }), el('p', { text: f }))));
   }
 
   async function loadNotes(id) {
@@ -142,8 +149,8 @@
   const VERDICT = { love: 'Love it', fine: 'Fine', fix: 'Needs work' };
   function addNote(f) {
     const list = $('#notes'); list.querySelector('.empty')?.remove();
-    list.append(el('li', { class: 'note' }, el('span', { class: 'bar-at', text: `Bar ${f.bar}` }),
-      el('div', {}, f.verdict ? el('p', { class: 'v', text: `${VERDICT[f.verdict]}${f.lane ? `, ${LANE_NAME[f.lane]}` : ''}` }) : '', f.text ? el('p', { text: f.text }) : '')));
+    list.append(el('li', { class: 'note' }, el('span', { class: 'you', 'aria-hidden': 'true', text: 'You' }),
+      el('div', { class: 'bubble' }, el('span', { class: 'bar-at', text: `Bar ${f.bar}` }), f.verdict ? el('p', { class: 'v', text: `${VERDICT[f.verdict]}${f.lane ? `, ${LANE_NAME[f.lane]}` : ''}` }) : '', f.text ? el('p', { text: f.text }) : '')));
   }
 
   // ---- audio ----
@@ -174,10 +181,10 @@
   async function play() {
     if (!S.project) return;
     ensureGraph(); if (S.ctx && S.ctx.state === 'suspended') await S.ctx.resume();
-    S.playing = true; $('.transport').setAttribute('data-playing', ''); $('#play').setAttribute('aria-label', 'Pause');
+    S.playing = true; mood(); $('.transport').setAttribute('data-playing', ''); $('#play').setAttribute('aria-label', 'Pause');
     await startAt(now()); tick();
   }
-  function stop() { if (S.playing) S.pos = now(); S.playing = false; pauseAll(); cancelAnimationFrame(S.raf); $('.transport').removeAttribute('data-playing'); $('#play').setAttribute('aria-label', 'Play'); }
+  function stop() { if (S.playing) S.pos = now(); S.playing = false; mood(); pauseAll(); cancelAnimationFrame(S.raf); $('.transport').removeAttribute('data-playing'); $('#play').setAttribute('aria-label', 'Play'); }
   function seek(t, andPlay) { t = Math.max(0, Math.min(S.duration - 0.05, t)); const was = S.playing; if (was) { S.playing = false; pauseAll(); } S.pos = t;
     [S.master, ...Object.values(S.lanes)].filter(Boolean).forEach((a) => place(a, t)); if (andPlay || was) play(); else tick(true); }
   function sectionAt(bar) { return S.sections.find((s) => bar >= s.start && bar < s.start + s.bars) || S.sections[0]; }
@@ -228,7 +235,7 @@
     const list = $('#ask-list'); list.replaceChildren();
     try {
       const { asks = [] } = await api('/api/asks');
-      const n = asks.length; const c = $('#ask-count'); c.textContent = String(n); if (n) c.removeAttribute('data-zero'); else c.setAttribute('data-zero', '');
+      const n = asks.length; asking = n; mood(); const c = $('#ask-count'); c.textContent = String(n); if (n) c.removeAttribute('data-zero'); else c.setAttribute('data-zero', '');
       if (!n) { list.append(el('li', { class: 'empty', text: 'Nothing waiting. EMPI will ask when it is unsure.' })); return; }
       for (const a of asks) list.append(a.kind === 'blind_pair' ? blindAsk(a) : el('li', { class: 'ask' }, el('p', { text: `${a.genre.replace('_', '-')} ${a.voice}: EMPI could not decide between two sounds.` }), el('a', { class: 'pill', href: '/feed/', text: 'Hear both in the Sound feed' })));
     } catch (e) { list.append(el('li', { class: 'state', text: `Could not load what EMPI is asking (${e.message}).` })); }

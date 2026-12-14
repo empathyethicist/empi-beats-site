@@ -6,15 +6,12 @@
 <meta name="color-scheme" content="dark">
 <title>EMPI Studio</title>
 <meta name="description" content="Hear what EMPI is making, see each change on the bar grid, and tell it what you think.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500&family=Figtree:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="studio.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to the studio</a>
 <header class="bar">
-  <span class="mark">EMPI Studio</span>
+  <span class="mark"><img class="avatar" id="avatar" src="img/empi-neutral.png" alt="EMPI, listening" width="40" height="40"><span class="mark-text">EMPI Studio</span></span>
   <button class="pill" type="button" id="open-library" aria-haspopup="dialog">Projects</button>
   <button class="pill pill-signal" type="button" id="open-asks" aria-haspopup="dialog">EMPI asks <span id="ask-count" class="count">0</span></button>
 </header>
@@ -40,7 +37,7 @@
     </section>
 
     <section class="changes" aria-labelledby="changes-h">
-      <div class="pane-head"><h2 id="changes-h">What EMPI changed</h2></div>
+      <div class="pane-head"><h2 id="changes-h">What EMPI did</h2></div>
       <ol id="changes" class="change-list"></ol>
       <div class="pane-head"><h2 id="notes-h">Your notes</h2></div>
       <ol id="notes" class="note-list" aria-labelledby="notes-h"></ol>
