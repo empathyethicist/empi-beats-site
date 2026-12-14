@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>EMPI Studio</title>
+<meta name="description" content="Hear what EMPI is making, see each change on the bar grid, and tell it what you think.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500&family=Figtree:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="studio.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the studio</a>
+<header class="bar">
+  <span class="mark">EMPI Studio</span>
+  <button class="pill" type="button" id="open-library" aria-haspopup="dialog">Projects</button>
+  <button class="pill pill-signal" type="button" id="open-asks" aria-haspopup="dialog">EMPI asks <span id="ask-count" class="count">0</span></button>
+</header>
+
+<main id="main" class="studio" aria-busy="true">
+  <noscript><p class="state">The Studio needs JavaScript to play and record your notes.</p></noscript>
+
+  <section class="head" aria-labelledby="title">
+    <h1 id="title" class="title"><span class="skeleton">Loading the studio</span></h1>
+    <dl class="facts" id="facts"></dl>
+  </section>
+
+  <section class="arrange" aria-label="Arrangement">
+    <div class="strip" id="strip" role="group" aria-label="Sections: tap one to play from it"></div>
+    <div class="marks" id="marks" aria-hidden="true"></div>
+    <div class="playhead" id="playhead" aria-hidden="true"></div>
+  </section>
+
+  <div class="panes">
+    <section class="lanes" aria-labelledby="lanes-h">
+      <div class="pane-head"><h2 id="lanes-h">Lanes</h2><p class="mode" id="mode">Playing the full mix</p></div>
+      <ol id="lanes" class="lane-list"></ol>
+    </section>
+
+    <section class="changes" aria-labelledby="changes-h">
+      <div class="pane-head"><h2 id="changes-h">What EMPI changed</h2></div>
+      <ol id="changes" class="change-list"></ol>
+      <div class="pane-head"><h2 id="notes-h">Your notes</h2></div>
+      <ol id="notes" class="note-list" aria-labelledby="notes-h"></ol>
+    </section>
+  </div>
+</main>
+
+<footer class="transport" aria-label="Transport">
+  <button class="t-btn" type="button" id="to-section" aria-label="Back to the start of this section">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM19 5v14L9 12z"/></svg>
+  </button>
+  <button class="t-play" type="button" id="play" aria-label="Play">
+    <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+    <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
+  </button>
+  <button class="t-btn" type="button" id="loop" aria-pressed="false" aria-label="Loop this section">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2z"/></svg>
+  </button>
+  <p class="where" aria-live="off"><span id="bar-now">Bar 1</span><span id="section-now" class="muted"></span></p>
+  <button class="pill pill-signal" type="button" id="open-note" aria-haspopup="dialog">Note</button>
+</footer>
+
+<dialog id="library" class="sheet" aria-labelledby="library-h">
+  <div class="sheet-head"><h2 id="library-h">Projects</h2><button class="pill" type="button" data-close>Close</button></div>
+  <ol id="project-list" class="project-list"></ol>
+</dialog>
+
+<dialog id="asks" class="sheet" aria-labelledby="asks-h">
+  <div class="sheet-head"><h2 id="asks-h">EMPI asks</h2><button class="pill" type="button" data-close>Close</button></div>
+  <p class="sub">Blind: the two versions play in a random order. Pick by ear; the names show after.</p>
+  <ol id="ask-list" class="ask-list"></ol>
+</dialog>
+
+<dialog id="note" class="sheet" aria-labelledby="note-h">
+  <form id="note-form" method="dialog">
+    <div class="sheet-head"><h2 id="note-h">Note at <span id="note-bar">bar 1</span></h2><button class="pill" type="button" data-close>Close</button></div>
+    <fieldset class="choice">
+      <legend>How is it here?</legend>
+      <label><input type="radio" name="verdict" value="love"><span>Love it</span></label>
+      <label><input type="radio" name="verdict" value="fine"><span>Fine</span></label>
+      <label><input type="radio" name="verdict" value="fix"><span>Needs work</span></label>
+    </fieldset>
+    <fieldset class="choice lanes-choice" id="note-lanes">
+      <legend>Which part? (optional)</legend>
+    </fieldset>
+    <label class="field">Your words (optional)
+      <textarea name="text" rows="3" maxlength="500" placeholder="The snare's too bright here"></textarea>
+    </label>
+    <p class="form-state" id="note-state" aria-live="polite"></p>
+    <button class="btn-primary" type="submit" id="note-send">Send to EMPI</button>
+  </form>
+</dialog>
+
+<script src="studio.js" defer></script>
+</body>
+</html>

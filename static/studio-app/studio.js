@@ -1,0 +1,276 @@
+'use strict';
+// EMPI Studio — the Founder's room: hear a project, see what EMPI did on the bar grid, solo and
+// mute lanes, leave a note on a bar, answer EMPI's blind listens, open any project.
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const LANES = ['kick', 'snare', 'hats', 'bass', 'music', 'chords', 'lead'];
+  const LANE_NAME = { kick: 'Kick', snare: 'Snare', hats: 'Hats', bass: 'Bass', music: 'Music', chords: 'Chords', lead: 'Lead' };
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const api = async (p, init) => { const r = await fetch(p, init); const j = await r.json().catch(() => ({})); if (!r.ok || j.ok === false) throw new Error(j.error || `HTTP ${r.status}`); return j; };
+  const el = (tag, attrs = {}, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'text') n.textContent = v; else if (v === true) n.setAttribute(k, ''); else if (v != null && v !== false) n.setAttribute(k, v); } n.append(...kids); return n; };
+
+  // ---- tempo map: base bpm with ramps (bars), the same integral the renderer uses ----
+  function tempoMap(base, ramps = []) {
+    const segs = []; let bpm = base; let beat = 0;
+    for (const r of ramps.slice().sort((a, b) => a.at_bar - b.at_bar)) {
+      const s = r.at_bar * 4; const len = Math.max(0, (r.over_bars || 0) * 4);
+      if (s > beat) segs.push({ from: beat, to: s, a: bpm, k: 0 });
+      if (len > 0) segs.push({ from: s, to: s + len, a: bpm, k: (r.to_bpm - bpm) / len });
+      bpm = r.to_bpm; beat = s + len;
+    }
+    segs.push({ from: beat, to: Infinity, a: bpm, k: 0 });
+    const sec = (x) => { let t = 0; for (const g of segs) { if (x <= g.from) break; const d = Math.min(x, g.to) - g.from; t += g.k === 0 ? 60 / g.a * d : 60 / g.k * Math.log((g.a + g.k * d) / g.a); } return t; };
+    const beatAt = (t) => { let lo = 0, hi = 4096; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (sec(m) < t) lo = m; else hi = m; } return lo; };
+    return { secOfBar: (bar) => sec((bar - 1) * 4), barAt: (t) => Math.floor(beatAt(t) / 4) + 1 };
+  }
+
+  const S = { project: null, map: null, sections: [], totalBars: 0, duration: 0, playing: false, loop: false,
+    mute: new Set(), solo: new Set(), master: null, lanes: {}, ctx: null, nodes: {}, raf: 0, pos: 0 };
+
+  // ---- library ----
+  async function loadLibrary() {
+    const list = $('#project-list'); list.replaceChildren();
+    try {
+      const { projects = [] } = await api('/api/projects');
+      if (!projects.length) { list.append(el('li', { class: 'empty', text: 'No projects yet. When EMPI finishes a render it appears here.' })); return projects; }
+      for (const p of projects) {
+        const b = el('button', { type: 'button' }, el('b', { text: p.title }),
+          el('small', { text: `${new Date(p.made_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}, ${p.bpm} BPM${p.producer != null ? `, Producer ${p.producer.toFixed(2)}` : ''}${p.flags ? `, ${p.flags} ear note${p.flags > 1 ? 's' : ''}` : ''}` }));
+        b.addEventListener('click', () => { $('#library').close(); open(p.id); });
+        list.append(el('li', { class: 'project', 'data-id': p.id }, b));
+      }
+      return projects;
+    } catch (e) { list.append(el('li', { class: 'state', text: `The library did not load (${e.message}). Check the studio server and try again.` })); return []; }
+  }
+
+  // ---- project ----
+  async function open(id) {
+    stop(); S.pos = 0; S.mute.clear(); S.solo.clear(); S.ctx = null; S.nodes = {};
+    const main = $('#main'); main.setAttribute('aria-busy', 'true');
+    try {
+      const p = await api(`/api/projects/${id}`);
+      S.project = p; history.replaceState(null, '', `#p=${id}`);
+      document.querySelectorAll('.project').forEach((n) => n.setAttribute('aria-current', String(n.dataset.id === id)));
+      const ramps = (((p.session || {}).stages || {}).fluidity || {}).tempo?.ramps || [];
+      S.map = tempoMap(p.bpm || 90, ramps);
+      const form = p.sections || {}; const bars = form.section_bars || 4; const labels = form.sections || [];
+      S.sections = []; labels.forEach((k, i) => { const last = S.sections[S.sections.length - 1]; if (last && last.kind === k) last.bars += bars; else S.sections.push({ kind: k, start: i * bars + 1, bars }); });
+      S.totalBars = labels.length * bars; S.duration = S.map.secOfBar(S.totalBars + 1);
+      renderHead(p); renderStrip(p); renderLanes(p); renderChanges(p); loadNotes(id); buildNoteLanes();
+      S.master = mediaEl(`/media/${id}/${p.master}`); S.lanes = {};
+      for (const l of p.lanes) S.lanes[l.lane] = mediaEl(`/media/${id}/${l.file}`);
+      updateMode(); tick(true);
+    } catch (e) {
+      $('#title').textContent = 'This project did not open';
+      $('#facts').replaceChildren(el('div', {}, el('dt', { text: 'Why' }), el('dd', { text: e.message })));
+    } finally { main.setAttribute('aria-busy', 'false'); }
+  }
+
+  // A track seeks only once it knows its length; the Studio holds the position and applies it then.
+  function mediaEl(src) { const a = new Audio(); a.preload = 'none'; a.crossOrigin = 'anonymous'; a.src = src; a.loop = false;
+    a.addEventListener('loadedmetadata', () => { if (Math.abs(a.currentTime - S.pos) > 0.05) a.currentTime = S.pos; }); return a; }
+  function place(a, t) { if (a.readyState >= 1) a.currentTime = t; }
+
+  function renderHead(p) {
+    $('#title').textContent = p.title;
+    const ramps = (((p.session || {}).stages || {}).fluidity || {}).tempo?.ramps || [];
+    const facts = [['Tempo', ramps.length ? `${p.bpm} to ${ramps[ramps.length - 1].to_bpm} BPM` : `${p.bpm} BPM`], ['Made', new Date(p.made_at).toLocaleDateString([], { dateStyle: 'medium' })]];
+    if (p.producer && p.producer.aggregate != null) facts.push(['Producer', p.producer.aggregate.toFixed(2)]);
+    const flags = (p.ear && p.ear.flags) || [];
+    facts.push(['Ear', flags.length ? `${flags.length} note${flags.length > 1 ? 's' : ''}` : 'clean']);
+    $('#facts').replaceChildren(...facts.map(([k, v]) => el('div', { class: k === 'Ear' && flags.length ? 'flag' : null, title: k === 'Ear' && flags.length ? flags.join('\n') : null }, el('dt', { text: k }), el('dd', { text: v }))));
+  }
+
+  function renderStrip(p) {
+    const strip = $('#strip'); strip.replaceChildren();
+    for (const s of S.sections) {
+      const t0 = S.map.secOfBar(s.start); const t1 = S.map.secOfBar(s.start + s.bars);
+      const b = el('button', { type: 'button', class: 'sec', 'data-kind': s.kind, style: `flex:${(t1 - t0).toFixed(3)} 1 0`, 'aria-label': `${s.kind}, bars ${s.start} to ${s.start + s.bars - 1}` }, el('span', { text: s.kind }));
+      b.addEventListener('click', () => seek(t0, true));
+      strip.append(b);
+    }
+    const marks = $('#marks'); marks.replaceChildren();
+    for (const c of p.changes || []) if (c.bar > 1) marks.append(el('i', { style: `left:${(S.map.secOfBar(c.bar) / S.duration * 100).toFixed(3)}%` }));
+  }
+
+  function renderLanes(p) {
+    const list = $('#lanes'); list.replaceChildren();
+    const sound = {};
+    for (const c of p.changes || []) if (c.kind === 'sound' && c.lane) sound[c.lane] = c.text.replace(/^[a-z]+: /, '');
+    // The other lanes name the instrument playing them (the orchestra in the session).
+    const orch = (((p.session || {}).stages || {}).chords || {}).orchestra || {};
+    const inst = (o) => (o && o.instrument ? String(o.instrument).split(':').pop().replace(/_/g, ' ') + (o.morph && o.morph.length ? `, ${o.morph.join(' ')}` : '') : null);
+    sound.bass = sound.bass || inst(orch.bass); sound.chords = sound.chords || inst(orch.chords); sound.lead = sound.lead || inst(orch.melody);
+    sound.music = sound.music || 'risers, impacts, counter-melody';
+    const have = new Set(p.lanes.map((l) => l.lane));
+    if (!have.size) { list.append(el('li', { class: 'empty', text: 'This project has no separate lanes; the full mix plays.' })); return; }
+    for (const l of LANES) {
+      if (!have.has(l)) continue;
+      const m = el('button', { type: 'button', class: 'tog', 'aria-pressed': 'false', 'aria-label': `Mute ${LANE_NAME[l]}`, text: 'M' });
+      const s = el('button', { type: 'button', class: 'tog', 'aria-pressed': 'false', 'aria-label': `Solo ${LANE_NAME[l]}`, text: 'S' });
+      m.addEventListener('click', () => { toggle(S.mute, l); m.setAttribute('aria-pressed', String(S.mute.has(l))); updateMode(); });
+      s.addEventListener('click', () => { toggle(S.solo, l); s.setAttribute('aria-pressed', String(S.solo.has(l))); updateMode(); });
+      const meter = el('div', { class: 'meter', 'aria-hidden': 'true' }, el('i'));
+      list.append(el('li', { class: 'lane', 'data-lane': l, style: `--lane: var(--lane-${l})` },
+        el('span', { class: 'lane-sw', 'aria-hidden': 'true' }),
+        el('span', { class: 'lane-name' }, el('b', { text: LANE_NAME[l] }), el('small', { text: sound[l] || ' ' }), meter),
+        el('span', { class: 'ms' }, m, s)));
+    }
+  }
+  function toggle(set, v) { if (set.has(v)) set.delete(v); else set.add(v); }
+
+  function renderChanges(p) {
+    const list = $('#changes'); list.replaceChildren();
+    const items = (p.changes || []).filter((c) => c.kind !== 'sound' || true);
+    if (!items.length) { list.append(el('li', { class: 'empty', text: 'Nothing recorded for this render.' })); return; }
+    for (const c of items) {
+      const b = el('button', { type: 'button', 'aria-label': `Play from bar ${c.bar}: ${c.text}` }, el('span', { class: 'bar-at', text: `Bar ${c.bar}` }), el('p', { text: c.text }));
+      b.addEventListener('click', () => seek(S.map.secOfBar(c.bar), true));
+      list.append(el('li', { class: 'change' }, b));
+    }
+    for (const f of (p.ear && p.ear.flags) || []) list.append(el('li', { class: 'change' }, el('span', { class: 'bar-at', text: 'Ear' }), el('p', { text: f })));
+  }
+
+  async function loadNotes(id) {
+    const list = $('#notes'); list.replaceChildren();
+    try {
+      const { feedback = [] } = await api(`/api/feedback?project=${id}`);
+      if (!feedback.length) list.append(el('li', { class: 'empty', text: 'No notes yet. Tap Note while it plays.' }));
+      for (const f of feedback) addNote(f);
+    } catch (e) { list.append(el('li', { class: 'state', text: `Notes did not load (${e.message}).` })); }
+  }
+  const VERDICT = { love: 'Love it', fine: 'Fine', fix: 'Needs work' };
+  function addNote(f) {
+    const list = $('#notes'); list.querySelector('.empty')?.remove();
+    list.append(el('li', { class: 'note' }, el('span', { class: 'bar-at', text: `Bar ${f.bar}` }),
+      el('div', {}, f.verdict ? el('p', { class: 'v', text: `${VERDICT[f.verdict]}${f.lane ? `, ${LANE_NAME[f.lane]}` : ''}` }) : '', f.text ? el('p', { text: f.text }) : '')));
+  }
+
+  // ---- audio ----
+  function ensureGraph() {
+    if (S.ctx) return;
+    const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+    S.ctx = new C();
+    const wire = (key, a) => { const src = S.ctx.createMediaElementSource(a); const g = S.ctx.createGain(); const an = S.ctx.createAnalyser(); an.fftSize = 512; src.connect(g); g.connect(an); an.connect(S.ctx.destination); S.nodes[key] = { g, an, buf: new Uint8Array(an.fftSize) }; };
+    wire('master', S.master); for (const [l, a] of Object.entries(S.lanes)) wire(l, a);
+  }
+  const lanesMode = () => S.mute.size > 0 || S.solo.size > 0;
+  function audible(l) { return S.solo.size ? S.solo.has(l) : !S.mute.has(l); }
+  function updateMode() {
+    $('#mode').textContent = lanesMode() ? 'Playing the lanes (dry of the room and the master)' : 'Playing the full mix';
+    document.querySelectorAll('.lane').forEach((n) => { if (lanesMode() && !audible(n.dataset.lane)) n.setAttribute('data-silent', ''); else n.removeAttribute('data-silent'); });
+    for (const [l, a] of Object.entries(S.lanes)) a.muted = !audible(l);
+    if (S.playing) { const t = now(); pauseAll(); startAt(t); } else tick(true);
+  }
+  // The playing track's clock, followed every frame into S.pos, so a mode switch or a seek starts
+  // from where the music is, even while the other tracks are still loading.
+  let src = null;
+  function now() { return S.playing && src && src.readyState >= 1 && !src.paused ? src.currentTime : S.pos; }
+  function pauseAll() { S.master && S.master.pause(); Object.values(S.lanes).forEach((a) => a.pause()); }
+  function startAt(t) {
+    const els = lanesMode() ? Object.values(S.lanes) : [S.master];
+    S.pos = t; src = els[0]; els.forEach((a) => place(a, t)); return Promise.all(els.map((a) => a.play().catch(() => null)));
+  }
+  async function play() {
+    if (!S.project) return;
+    ensureGraph(); if (S.ctx && S.ctx.state === 'suspended') await S.ctx.resume();
+    S.playing = true; $('.transport').setAttribute('data-playing', ''); $('#play').setAttribute('aria-label', 'Pause');
+    await startAt(now()); tick();
+  }
+  function stop() { if (S.playing) S.pos = now(); S.playing = false; pauseAll(); cancelAnimationFrame(S.raf); $('.transport').removeAttribute('data-playing'); $('#play').setAttribute('aria-label', 'Play'); }
+  function seek(t, andPlay) { t = Math.max(0, Math.min(S.duration - 0.05, t)); const was = S.playing; if (was) { S.playing = false; pauseAll(); } S.pos = t;
+    [S.master, ...Object.values(S.lanes)].filter(Boolean).forEach((a) => place(a, t)); if (andPlay || was) play(); else tick(true); }
+  function sectionAt(bar) { return S.sections.find((s) => bar >= s.start && bar < s.start + s.bars) || S.sections[0]; }
+
+  let lastSync = 0;
+  function tick(once) {
+    const t = now(); if (S.playing) S.pos = t; const bar = S.map ? Math.min(S.totalBars, S.map.barAt(t)) : 1; const sec = sectionAt(bar);
+    const strip = $('#strip'); const x = S.duration ? (t / S.duration) * strip.clientWidth : 0;
+    $('#playhead').style.transform = `translateX(${x.toFixed(1)}px)`;
+    $('#bar-now').textContent = `Bar ${bar}`; $('#section-now').textContent = sec ? sec.kind : '';
+    document.querySelectorAll('.sec').forEach((n, i) => n.setAttribute('aria-current', String(S.sections[i] === sec)));
+    if (S.loop && sec && S.playing && t >= S.map.secOfBar(sec.start + sec.bars) - 0.03) seek(S.map.secOfBar(sec.start));
+    if (S.playing && lanesMode() && performance.now() - lastSync > 1000) { lastSync = performance.now(); const ref = t; for (const a of Object.values(S.lanes)) if (Math.abs(a.currentTime - ref) > 0.03) a.currentTime = ref; }
+    for (const l of Object.keys(S.lanes)) {
+      const n = S.nodes[l]; const bar = document.querySelector(`.lane[data-lane="${l}"] .meter i`); if (!bar) continue;
+      let level = 0;
+      if (n && S.playing && lanesMode() && audible(l)) { n.an.getByteTimeDomainData(n.buf); let peak = 0; for (const v of n.buf) peak = Math.max(peak, Math.abs(v - 128)); level = Math.min(1, peak / 100); }
+      bar.style.transform = `scaleX(${level.toFixed(3)})`;
+    }
+    if (S.playing && t >= S.duration - 0.05 && !S.loop) stop();
+    if (!once && S.playing) S.raf = requestAnimationFrame(() => tick());
+  }
+
+  // ---- note ----
+  function buildNoteLanes() {
+    const fs = $('#note-lanes'); fs.querySelectorAll('label').forEach((n) => n.remove());
+    for (const l of (S.project.lanes || []).map((x) => x.lane)) fs.append(el('label', {}, el('input', { type: 'radio', name: 'lane', value: l }), el('span', { text: LANE_NAME[l] })));
+  }
+  function openNote() {
+    if (!S.project) return;
+    const bar = S.map.barAt(now()); $('#note-bar').textContent = `bar ${bar}`; $('#note').dataset.bar = bar;
+    $('#note-state').textContent = ''; $('#note-state').removeAttribute('data-error'); $('#note').showModal();
+  }
+  $('#note-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target); const btn = $('#note-send'); const st = $('#note-state');
+    const body = { project: S.project.id, bar: Number($('#note').dataset.bar), lane: f.get('lane') || null, verdict: f.get('verdict') || null, text: (f.get('text') || '').trim() };
+    if (!body.verdict && !body.text) { st.textContent = 'Pick how it is, or say something.'; st.setAttribute('data-error', ''); return; }
+    btn.disabled = true; btn.textContent = 'Sending';
+    try { const r = await api('/api/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); addNote(r.record); st.textContent = 'EMPI has it.'; st.removeAttribute('data-error'); e.target.reset(); setTimeout(() => $('#note').close(), 700); }
+    catch (err) { st.textContent = `Not sent (${err.message}). Try again.`; st.setAttribute('data-error', ''); }
+    finally { btn.disabled = false; btn.textContent = 'Send to EMPI'; }
+  });
+
+  // ---- EMPI asks ----
+  let askPlayer = null;
+  async function loadAsks() {
+    const list = $('#ask-list'); list.replaceChildren();
+    try {
+      const { asks = [] } = await api('/api/asks');
+      const n = asks.length; const c = $('#ask-count'); c.textContent = String(n); if (n) c.removeAttribute('data-zero'); else c.setAttribute('data-zero', '');
+      if (!n) { list.append(el('li', { class: 'empty', text: 'Nothing waiting. EMPI will ask when it is unsure.' })); return; }
+      for (const a of asks) list.append(a.kind === 'blind_pair' ? blindAsk(a) : el('li', { class: 'ask' }, el('p', { text: `${a.genre.replace('_', '-')} ${a.voice}: EMPI could not decide between two sounds.` }), el('a', { class: 'pill', href: '/feed/', text: 'Hear both in the Sound feed' })));
+    } catch (e) { list.append(el('li', { class: 'state', text: `Could not load what EMPI is asking (${e.message}).` })); }
+  }
+  function blindAsk(a) {
+    const order = crypto.getRandomValues(new Uint8Array(1))[0] & 1 ? [['before', a.a], ['new', a.b]] : [['new', a.b], ['before', a.a]];
+    const li = el('li', { class: 'ask' }, el('p', { text: `${a.genre.replace('_', '-')}: which is better?` }));
+    const ab = el('div', { class: 'ab' }); const btns = order.map(([, src], i) => { const b = el('button', { type: 'button', 'aria-pressed': 'false', text: `Play ${i + 1}` }); b.addEventListener('click', () => {
+      if (askPlayer && askPlayer.dataset.src === src && !askPlayer.paused) { askPlayer.pause(); b.setAttribute('aria-pressed', 'false'); return; }
+      stop(); if (askPlayer) askPlayer.pause(); askPlayer = new Audio(src); askPlayer.dataset.src = src; askPlayer.play().catch(() => {}); btns.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    }); return b; });
+    ab.append(...btns);
+    const out = el('p', { class: 'form-state', 'aria-live': 'polite' });
+    const pick = el('div', { class: 'pick' });
+    for (const [choice, label] of [['first', '1 is better'], ['same', 'Same'], ['second', '2 is better']]) {
+      const b = el('button', { type: 'button', class: 'pill', text: label });
+      b.addEventListener('click', async () => {
+        pick.querySelectorAll('button').forEach((x) => { x.disabled = true; });
+        try { await api('/api/verdict', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ review: a.review, genre: a.genre, first: order[0][0], second: order[1][0], choice }) });
+          out.textContent = `Saved. 1 was ${order[0][0] === 'new' ? 'the new version' : 'the last version'}, 2 was ${order[1][0] === 'new' ? 'the new version' : 'the last version'}.`; if (askPlayer) askPlayer.pause(); }
+        catch (e) { out.textContent = `Not saved (${e.message}).`; pick.querySelectorAll('button').forEach((x) => { x.disabled = false; }); }
+      });
+      pick.append(b);
+    }
+    li.append(ab, pick, out); return li;
+  }
+
+  // ---- wiring ----
+  $('#play').addEventListener('click', () => (S.playing ? stop() : play()));
+  $('#to-section').addEventListener('click', () => { const sec = sectionAt(S.map ? S.map.barAt(now()) : 1); if (sec) seek(S.map.secOfBar(sec.start)); });
+  $('#loop').addEventListener('click', (e) => { S.loop = !S.loop; e.currentTarget.setAttribute('aria-pressed', String(S.loop)); });
+  $('#open-note').addEventListener('click', openNote);
+  $('#open-library').addEventListener('click', () => $('#library').showModal());
+  $('#open-asks').addEventListener('click', () => { loadAsks(); $('#asks').showModal(); });
+  document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => { b.closest('dialog').close(); if (askPlayer) askPlayer.pause(); }));
+  document.addEventListener('keydown', (e) => { if (e.code === 'Space' && !e.target.closest('input, textarea, button, dialog')) { e.preventDefault(); S.playing ? stop() : play(); } });
+  if (reduceMotion) document.documentElement.setAttribute('data-reduced', '');
+
+  (async () => {
+    const projects = await loadLibrary(); loadAsks();
+    const want = (/#p=([0-9a-f]{16})/.exec(location.hash) || [])[1];
+    if (want || projects[0]) open(want || projects[0].id);
+    else { $('#title').textContent = 'No projects yet'; $('#main').setAttribute('aria-busy', 'false'); $('#facts').replaceChildren(el('div', {}, el('dt', { text: 'Next' }), el('dd', { text: 'EMPI’s next render opens here' }))); }
+  })();
+})();
