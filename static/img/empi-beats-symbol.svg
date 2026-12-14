@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">EMPI Beats symbol concept</title>
+  <desc id="desc">A simplified EMPI character silhouette with square head, glowing eyes, chest heart, and beat line.</desc>
+  <defs>
+    <style>
+      .ink { fill: #0a0f1a; }
+      .outline { fill: none; stroke: #f0fafc; stroke-width: 24; stroke-linecap: round; stroke-linejoin: round; }
+      .copper { fill: none; stroke: #d49050; stroke-width: 18; stroke-linecap: round; stroke-linejoin: round; }
+      .teal { fill: #82d0dc; }
+      .heart { fill: #d83d35; }
+    </style>
+  </defs>
+  <rect class="ink" width="512" height="512" rx="92"/>
+  <path class="outline" d="M188 95h136v128H188V95z"/>
+  <path class="outline" d="M174 249h164v130H174V249z"/>
+  <path class="outline" d="M174 303h-46"/>
+  <path class="outline" d="M338 303h46"/>
+  <path class="outline" d="M218 379v54"/>
+  <path class="outline" d="M294 379v54"/>
+  <rect class="teal" x="218" y="132" width="30" height="24" rx="4"/>
+  <rect class="teal" x="264" y="132" width="30" height="24" rx="4"/>
+  <path class="heart" d="M256 333c-34-27-57-47-57-75 0-18 13-32 31-32 10 0 20 5 26 14 6-9 16-14 26-14 18 0 31 14 31 32 0 28-23 48-57 75z"/>
+  <path class="copper" d="M202 187h108"/>
+  <path class="copper" d="M218 288h44l19-28 27 55 18-27h31"/>
+</svg>

@@ -26,8 +26,8 @@
   </section>
   {{ end }}
 
-  {{ if .Params.session_id }}
-  <p class="link-journal"><a href="/journal/{{ .Params.session_id | lower }}/">→ View full journal entry</a></p>
+  {{ if .Params.journal_url }}
+  <p class="link-journal"><a href="{{ .Params.journal_url }}">→ View full journal entry</a></p>
   {{ end }}
 </article>
 <script src="/js/radar-chart.js" defer></script>

@@ -4,7 +4,9 @@
 <title>{{ if .IsHome }}{{ .Site.Title }}{{ else }}{{ .Title }} — {{ .Site.Title }}{{ end }}</title>
 <meta name="description" content="{{ with .Params.description }}{{ . }}{{ else }}{{ .Site.Params.description }}{{ end }}">
 {{ if or .Params.noindex (eq .Section "tests") }}<meta name="robots" content="noindex,nofollow">{{ end }}
-<link rel="icon" href="/img/empi-32.png" type="image/png">
+<link rel="icon" href="/img/empi-beats-symbol.svg" type="image/svg+xml">
+<link rel="alternate icon" href="/img/empi-beats-favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="/img/empi-beats-apple-touch-icon.png">
 
 {{/* OpenGraph */}}
 <meta property="og:title" content="{{ if .IsHome }}{{ .Site.Title }}{{ else }}{{ .Title }}{{ end }}">
@@ -13,13 +15,13 @@
 <meta property="og:url" content="{{ .Permalink }}">
 <meta property="og:site_name" content="{{ .Site.Title }}">
 {{ with .Params.image }}<meta property="og:image" content="{{ . | absURL }}">
-{{ else }}<meta property="og:image" content="{{ "/img/empi-hero.png" | absURL }}">
+{{ else }}<meta property="og:image" content="{{ "/img/empi-beats-social.png" | absURL }}">
 {{ end }}
 {{/* Twitter Card */}}
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="{{ if .IsHome }}{{ .Site.Title }}{{ else }}{{ .Title }}{{ end }}">
 <meta name="twitter:description" content="{{ with .Params.intent }}{{ . }}{{ else }}{{ with .Params.description }}{{ . }}{{ else }}{{ .Site.Params.description }}{{ end }}{{ end }}">
-{{ with .Params.image }}<meta name="twitter:image" content="{{ . | absURL }}">{{ end }}
+{{ with .Params.image }}<meta name="twitter:image" content="{{ . | absURL }}">{{ else }}<meta name="twitter:image" content="{{ "/img/empi-beats-social.png" | absURL }}">{{ end }}
 
 <link rel="stylesheet" href="/css/style.css">
 {{ if .Params.hasRadar }}<script src="/js/radar-chart.js" defer></script>{{ end }}

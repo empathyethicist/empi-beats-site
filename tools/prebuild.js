@@ -12,10 +12,35 @@
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
-const dryRun = process.argv.includes('--dry-run');
-const evidencePath = process.argv.filter(a => !a.startsWith('--'))[2] || '/opt/empi/evidence';
+function loadDiscoveryHumanization() {
+  const candidates = [
+    path.join(__dirname, '..', '..', 'empi-house', 'server', 'shared', 'discovery_humanization.js'),
+    '/opt/empi/shared/discovery_humanization.js',
+  ];
+  for (const candidate of candidates) {
+    try {
+      return require(candidate);
+    } catch (_) {}
+  }
+  throw new Error('discovery_humanization.js could not be resolved');
+}
+
+const {
+  summarizeDiscoveryTree,
+  buildDiscoveryMarkdown,
+} = loadDiscoveryHumanization();
+
+const rawArgs = process.argv.slice(2);
+const dryRun = rawArgs.includes('--dry-run');
+const fullRebuild = rawArgs.includes('--full-rebuild');
+const explicitSurfaces = rawArgs.filter((arg) => arg.startsWith('--surface=')).map((arg) => arg.slice('--surface='.length)).filter(Boolean);
+const explicitSessionIds = rawArgs.filter((arg) => arg.startsWith('--session-id=')).map((arg) => arg.slice('--session-id='.length)).filter(Boolean);
+const evidencePath = rawArgs.filter(a => !a.startsWith('--'))[0] || '/opt/empi/evidence';
 const contentDir = path.join(__dirname, '..', 'content');
+const queuePath = path.join(evidencePath, 'site_prebuild_dirty_queue.json');
+const manifestPath = path.join(__dirname, '..', '.cache', 'prebuild-manifest.json');
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -43,6 +68,70 @@ function readJSONL(filePath) {
   } catch (e) {
     return [];
   }
+}
+
+function ensureUnique(values) {
+  return Array.from(new Set((Array.isArray(values) ? values : []).map((value) => String(value || '').trim()).filter(Boolean)));
+}
+
+function readManifest() {
+  return readJSON(manifestPath) || { version: 1, last_run_at: null, runs: [] };
+}
+
+function writeManifest(manifest) {
+  if (dryRun) return;
+  ensureDir(path.dirname(manifestPath));
+  fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
+}
+
+function fingerprintTargets(targets) {
+  return crypto.createHash('sha1').update(JSON.stringify(targets)).digest('hex');
+}
+
+function readDirtyQueue() {
+  return readJSON(queuePath) || { version: 1, items: [] };
+}
+
+function drainDirtyQueue() {
+  const payload = readDirtyQueue();
+  if (!dryRun) {
+    ensureDir(path.dirname(queuePath));
+    fs.writeFileSync(queuePath, JSON.stringify({ version: 1, items: [] }, null, 2));
+  }
+  return payload;
+}
+
+function resolveBuildTargets() {
+  if (fullRebuild) {
+    return { mode: 'full', surfaces: ['journal', 'tests', 'discovery', 'reflections', 'sketches', 'music', 'status'], sessionIds: [] };
+  }
+  if (explicitSurfaces.length > 0 || explicitSessionIds.length > 0) {
+    return {
+      mode: 'targeted',
+      surfaces: explicitSurfaces.length > 0 ? ensureUnique(explicitSurfaces) : ['journal', 'tests', 'discovery', 'reflections', 'sketches', 'music', 'status'],
+      sessionIds: ensureUnique(explicitSessionIds),
+    };
+  }
+  const dirty = drainDirtyQueue();
+  const surfaces = ensureUnique((dirty.items || []).flatMap((item) => Array.isArray(item.surfaces) ? item.surfaces : []));
+  const sessionIds = ensureUnique((dirty.items || []).map((item) => item.session_id));
+  if (surfaces.length === 0 && sessionIds.length === 0) {
+    return { mode: 'noop', surfaces: [], sessionIds: [] };
+  }
+  return { mode: 'incremental', surfaces, sessionIds };
+}
+
+function shouldRunSurface(targets, surface) {
+  return targets.mode === 'full' || targets.surfaces.includes(surface);
+}
+
+function filterSessionDirs(dirs, sessionIds, predicate) {
+  const allowed = new Set(ensureUnique(sessionIds));
+  return dirs.filter((d) => {
+    if (predicate && !predicate(d)) return false;
+    if (allowed.size === 0) return true;
+    return allowed.has(d);
+  });
 }
 
 function yamlFrontmatter(obj) {
@@ -99,9 +188,37 @@ function getPracticeComposition(meta) {
     || null;
 }
 
-function isQaProbe(meta) {
+function hasComponentizedRealizationSpec(meta) {
+  const request = meta && meta.realization_request;
+  const spec = request && request.realization_spec;
+  return !!(spec && Array.isArray(spec.component_ids) && spec.component_ids.length > 0);
+}
+
+function hasPatternEnginePlanAdherence(meta) {
   const composition = getPracticeComposition(meta);
-  return !!(composition && composition.motivation === 'qa_probe');
+  const execution = (meta && meta.studio_composition_execution)
+    || (meta && meta.composition_phase_result && meta.composition_phase_result.execution)
+    || (meta && meta.realization_request && meta.realization_request.studio_composition_execution)
+    || null;
+  const compositionSource = (composition && composition.composition_source)
+    || (meta && meta.realization_request && meta.realization_request.studio_composition && meta.realization_request.studio_composition.composition_source)
+    || null;
+  return compositionSource === 'pattern_engine' && execution && execution.mode === 'plan-adherence';
+}
+
+function isTestRender(meta) {
+  const composition = getPracticeComposition(meta);
+  if (composition && composition.motivation === 'qa_probe') return true;
+  return hasComponentizedRealizationSpec(meta) && hasPatternEnginePlanAdherence(meta);
+}
+
+function removeIfExists(filepath) {
+  if (!fs.existsSync(filepath)) return;
+  if (dryRun) {
+    console.log('[DRY RUN] Would remove:', path.basename(filepath));
+    return;
+  }
+  try { fs.unlinkSync(filepath); } catch (_) {}
 }
 
 function collectTestComponentIds(meta) {
@@ -172,7 +289,8 @@ function sweepFailedAttemptEntries(outDir) {
 // 1. Journal — Practice (P*) + Creative Studio (UUID) sessions
 // ---------------------------------------------------------------------------
 
-function generateJournal() {
+function generateJournal(opts) {
+  opts = opts || {};
   const sessionsDir = path.join(evidencePath, 'sessions');
   if (!fs.existsSync(sessionsDir)) {
     console.log('  No sessions directory at', sessionsDir);
@@ -187,12 +305,13 @@ function generateJournal() {
   }
 
   let count = 0;
-  const dirs = fs.readdirSync(sessionsDir).filter(d => {
+  const dirs = filterSessionDirs(fs.readdirSync(sessionsDir), opts.sessionIds, (d) => {
     try { return fs.statSync(path.join(sessionsDir, d)).isDirectory(); } catch { return false; }
   });
 
   for (const dir of dirs) {
     const sessionPath = path.join(sessionsDir, dir);
+    const discoveryTree = readJSON(path.join(sessionPath, 'discovery_tree.json'));
     const meta = readJSON(path.join(sessionPath, 'meta.json'));
     if (!meta) continue;
 
@@ -209,7 +328,10 @@ function generateJournal() {
     // (venue inbox is the surface for Slack-driven interactions, not the
     // public journal).
     if (dir.toLowerCase().startsWith('slack-') || dir.toLowerCase().startsWith('slack_')) continue;
-    if (isQaProbe(meta)) continue;
+    if (isTestRender(meta)) {
+      removeIfExists(path.join(outDir, slugify(dir) + '.md'));
+      continue;
+    }
 
     // Detect session type by schema
     const hasInteractions = fs.existsSync(path.join(sessionPath, 'interactions.jsonl'));
@@ -353,7 +475,8 @@ function generateJournal() {
 // 1a. Tests — QA probe sessions (hidden from main site navigation)
 // ---------------------------------------------------------------------------
 
-function generateTests() {
+function generateTests(opts) {
+  opts = opts || {};
   const sessionsDir = path.join(evidencePath, 'sessions');
   if (!fs.existsSync(sessionsDir)) return 0;
 
@@ -363,7 +486,7 @@ function generateTests() {
   ensureDir(audioDir);
 
   let count = 0;
-  const dirs = fs.readdirSync(sessionsDir).filter(d => {
+  const dirs = filterSessionDirs(fs.readdirSync(sessionsDir), opts.sessionIds, (d) => {
     if (!d.startsWith('P')) return false;
     try { return fs.statSync(path.join(sessionsDir, d)).isDirectory(); } catch { return false; }
   });
@@ -371,7 +494,7 @@ function generateTests() {
   for (const sessionId of dirs) {
     const sessionPath = path.join(sessionsDir, sessionId);
     const meta = readJSON(path.join(sessionPath, 'meta.json'));
-    if (!meta || !isQaProbe(meta)) continue;
+    if (!meta || !isTestRender(meta)) continue;
     if (meta.render_ok !== true) continue;
 
     const wavPath = pickCanonicalWav(sessionPath);
@@ -435,7 +558,8 @@ function generateTests() {
 // 1b. Discovery — listening sessions (D*)
 // ---------------------------------------------------------------------------
 
-function generateDiscovery() {
+function generateDiscovery(opts) {
+  opts = opts || {};
   const sessionsDir = path.join(evidencePath, 'sessions');
   if (!fs.existsSync(sessionsDir)) return 0;
 
@@ -443,13 +567,14 @@ function generateDiscovery() {
   ensureDir(outDir);
 
   let count = 0;
-  const dirs = fs.readdirSync(sessionsDir).filter(d => {
+  const dirs = filterSessionDirs(fs.readdirSync(sessionsDir), opts.sessionIds, (d) => {
     if (!d.startsWith('D')) return false;
     try { return fs.statSync(path.join(sessionsDir, d)).isDirectory(); } catch { return false; }
   });
 
   for (const dir of dirs) {
     const sessionPath = path.join(sessionsDir, dir);
+    const discoveryTree = readJSON(path.join(sessionPath, 'discovery_tree.json'));
     const meta = readJSON(path.join(sessionPath, 'meta.json'));
     if (!meta) continue;
 
@@ -510,18 +635,34 @@ function generateDiscovery() {
       }
     }
 
-    // Build enriched body with sections
-    const bodyParts = [];
-    if (trackEntries.length > 0) {
-      bodyParts.push('## Tracks Explored\n\n' + trackEntries.map(t => '- ' + t).join('\n'));
-    }
-    if (notes) {
-      bodyParts.push(notes);
-    }
-    if (earSummary) {
-      bodyParts.push('## Ear Summary\n\n' + earSummary);
-    }
-    const body = bodyParts.join('\n\n');
+    const discoverySummary = discoveryTree && discoveryTree.human_summary
+      ? discoveryTree.human_summary
+      : summarizeDiscoveryTree(discoveryTree || {
+        session_id: meta.session_id || dir,
+        initial_seed: meta.seed_topic || '',
+        seed_mode: meta.seed_mode || null,
+        entries: [],
+        session_summary: {
+          total_entries: meta.total_hops || meta.hops || 0,
+          termination: meta.termination_reason || meta.termination || '',
+        },
+      });
+    const discoveryNarrative = discoverySummary && discoverySummary.discovery_narrative
+      ? discoverySummary.discovery_narrative
+      : null;
+
+    const fallbackNotes = trackEntries.length > 0
+      ? trackEntries.map(t => '- ' + t).join('\n') + (notes ? '\n\n' + notes : '')
+      : notes;
+    const publicSummary = Object.assign({}, discoverySummary, {
+      brief: (discoveryNarrative && discoveryNarrative.editorial && discoveryNarrative.editorial.public_brief)
+        || discoverySummary.public_brief
+        || discoverySummary.brief,
+      public_brief: (discoveryNarrative && discoveryNarrative.editorial && discoveryNarrative.editorial.public_brief)
+        || discoverySummary.public_brief
+        || discoverySummary.brief,
+    });
+    const body = buildDiscoveryMarkdown(publicSummary, fallbackNotes, earSummary);
 
     const id = meta.session_id || dir;
     const title = meta.title || meta.seed_topic || `Discovery ${id}`;
@@ -534,6 +675,13 @@ function generateDiscovery() {
       tracks_listened: meta.tracks_listened || '',
       seed_topic: meta.seed_topic || '',
       termination: meta.termination_reason || meta.termination || '',
+      seed_mode: discoverySummary.seed_mode || meta.seed_mode || '',
+      seed_mode_label: discoverySummary.seed_mode_label || '',
+      summary_brief: publicSummary.public_brief || publicSummary.brief || '',
+      next_move: publicSummary.next_move || '',
+      liked_topics: discoverySummary.liked_topics || [],
+      followed_leads: discoverySummary.followed_leads || [],
+      resisted_topics: discoverySummary.resisted_topics || [],
     };
 
     writeFile(path.join(outDir, slugify(id) + '.md'), yamlFrontmatter(fm) + '\n\n' + (body || '') + '\n');
@@ -547,7 +695,8 @@ function generateDiscovery() {
 // 2. Reflections — written reflections (R*) + creative session reflections
 // ---------------------------------------------------------------------------
 
-function generateReflections() {
+function generateReflections(opts) {
+  opts = opts || {};
   const sessionsDir = path.join(evidencePath, 'sessions');
   if (!fs.existsSync(sessionsDir)) return 0;
 
@@ -555,7 +704,7 @@ function generateReflections() {
   ensureDir(outDir);
 
   let count = 0;
-  const dirs = fs.readdirSync(sessionsDir).filter(d => {
+  const dirs = filterSessionDirs(fs.readdirSync(sessionsDir), opts.sessionIds, (d) => {
     if (!d.startsWith('R')) return false;
     try { return fs.statSync(path.join(sessionsDir, d)).isDirectory(); } catch { return false; }
   });
@@ -587,7 +736,7 @@ function generateReflections() {
   }
 
   // ── Creative studio session reflections (per-session, from reflection.json) ──
-  const uuidDirs = fs.readdirSync(sessionsDir).filter(d => {
+  const uuidDirs = filterSessionDirs(fs.readdirSync(sessionsDir), opts.sessionIds, (d) => {
     if (d.startsWith('P') || d.startsWith('R') || d.startsWith('D')) return false;
     if (d.startsWith('L') || d.startsWith('C')) return false;
     try { return fs.statSync(path.join(sessionsDir, d)).isDirectory(); } catch { return false; }
@@ -852,7 +1001,8 @@ function convertWavToMp3(wavPath, mp3Path) {
   }
 }
 
-function generateMusic() {
+function generateMusic(opts) {
+  opts = opts || {};
   const sessionsDir = path.join(evidencePath, 'sessions');
   if (!fs.existsSync(sessionsDir)) return 0;
 
@@ -867,7 +1017,7 @@ function generateMusic() {
   let silent = 0;
   let tooShort = 0;
 
-  const dirs = fs.readdirSync(sessionsDir).filter(d => {
+  const dirs = filterSessionDirs(fs.readdirSync(sessionsDir), opts.sessionIds, (d) => {
     if (!d.startsWith('P')) return false;
     try { return fs.statSync(path.join(sessionsDir, d)).isDirectory(); } catch { return false; }
   });
@@ -876,7 +1026,12 @@ function generateMusic() {
     const sessionPath = path.join(sessionsDir, sessionId);
     const meta = readJSON(path.join(sessionPath, 'meta.json'));
     if (!meta) continue;
-    if (isQaProbe(meta)) continue;
+    if (isTestRender(meta)) {
+      const slug = slugify(sessionId);
+      removeIfExists(path.join(outDir, slug + '.md'));
+      removeIfExists(path.join(audioDir, slug + '.mp3'));
+      continue;
+    }
 
     // Only include sessions where the render actually succeeded
     if (meta.render_ok !== true) { skipped++; continue; }
@@ -931,6 +1086,7 @@ function generateMusic() {
       domain: meta.domain || '',
       duration: decision.duration || meta.duration || '',
       audio: '/audio/' + mp3Name,
+      journal_url: '/journal/' + slugify(sessionId) + '/',
     };
 
     // Optional fingerprint
@@ -1056,25 +1212,63 @@ if (dryRun) console.log('  Mode: DRY RUN (no files will be written)');
 console.log('  Evidence:', evidencePath);
 console.log('  Output:', contentDir);
 console.log('');
+const targets = resolveBuildTargets();
+const manifest = readManifest();
+console.log('  Build mode:', targets.mode);
+if (targets.surfaces.length > 0) console.log('  Surfaces:', targets.surfaces.join(', '));
+if (targets.sessionIds.length > 0) console.log('  Session IDs:', targets.sessionIds.join(', '));
 
-const journalCount = generateJournal();
-const testsCount = generateTests();
-const discoveryCount = generateDiscovery();
-const reflectionCount = generateReflections();
-const sketchCount = generateSketches();
-const mapStateCount = 0; // MAP-States section removed — frames live in journal entry bodies
-const musicCount = generateMusic();
-const statusOk = generateStatus();
+let journalCount = 0;
+let testsCount = 0;
+let discoveryCount = 0;
+let reflectionCount = 0;
+let sketchCount = 0;
+let musicCount = 0;
+let statusOk = 0;
+if (targets.mode !== 'noop') {
+  if (shouldRunSurface(targets, 'journal')) journalCount = generateJournal({ sessionIds: targets.sessionIds });
+  if (shouldRunSurface(targets, 'tests')) testsCount = generateTests({ sessionIds: targets.sessionIds });
+  if (shouldRunSurface(targets, 'discovery')) discoveryCount = generateDiscovery({ sessionIds: targets.sessionIds });
+  if (shouldRunSurface(targets, 'reflections')) reflectionCount = generateReflections({ sessionIds: targets.sessionIds });
+  if (shouldRunSurface(targets, 'sketches')) sketchCount = generateSketches();
+  if (shouldRunSurface(targets, 'music')) musicCount = generateMusic({ sessionIds: targets.sessionIds });
+  if (shouldRunSurface(targets, 'status')) statusOk = generateStatus();
+}
 
 // Sweep stale music entries: any content/music/*.md whose audio MP3 is missing.
 // Generators only write new files — they don't clean up entries that should now be
 // excluded (silent, too short, render_ok=false). The sweep keeps the music section
 // consistent with what's actually in static/audio/.
-const sweptMusic = sweepStaleMusic();
+const sweptMusic = targets.mode === 'full' ? sweepStaleMusic() : 0;
 
 console.log('');
 console.log(`Summary: ${journalCount} journal, ${testsCount} tests, ${discoveryCount} discovery, ${reflectionCount} reflections (→journal), ${sketchCount} sketches, ${musicCount} music, status ${statusOk ? 'ok' : 'no data'}`);
 if (sweptMusic > 0) console.log(`  Swept ${sweptMusic} stale music entries`);
+if (targets.mode !== 'noop') {
+  manifest.version = 1;
+  manifest.last_run_at = new Date().toISOString();
+  manifest.runs = Array.isArray(manifest.runs) ? manifest.runs : [];
+  manifest.runs.push({
+    at: manifest.last_run_at,
+    mode: targets.mode,
+    surfaces: targets.surfaces,
+    session_ids: targets.sessionIds,
+    target_fingerprint: fingerprintTargets(targets),
+    counts: {
+      journal: journalCount,
+      tests: testsCount,
+      discovery: discoveryCount,
+      reflections: reflectionCount,
+      sketches: sketchCount,
+      music: musicCount,
+      status: statusOk ? 1 : 0,
+    },
+  });
+  manifest.runs = manifest.runs.slice(-25);
+  writeManifest(manifest);
+} else {
+  console.log('  No dirty content detected — skipping generators');
+}
 
 function sweepStaleMusic() {
   const musicContentDir = path.join(contentDir, 'music');

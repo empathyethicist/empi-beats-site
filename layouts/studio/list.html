@@ -1,0 +1,342 @@
+{{ define "main" }}
+{{ $lanes := slice
+  (dict "lane" "kick_lane" "unit" "drum_unit" "state" "ready" "source" "t_kick" "role" "Knock" "level" "72" "vol" "82" "pan" "50")
+  (dict "lane" "snare_lane" "unit" "drum_unit" "state" "ready" "source" "t_snare" "role" "Backbeat" "level" "66" "vol" "76" "pan" "50")
+  (dict "lane" "hat_lane" "unit" "drum_unit" "state" "ready" "source" "t_hat" "role" "Swing" "level" "58" "vol" "62" "pan" "57")
+  (dict "lane" "bass_lane" "unit" "bass_unit" "state" "ready" "source" "analogBass" "role" "Weight" "level" "78" "vol" "84" "pan" "50")
+  (dict "lane" "texture_lane" "unit" "texture_unit" "state" "ready" "source" "impact" "role" "Air" "level" "38" "vol" "44" "pan" "63")
+  (dict "lane" "support_lane" "unit" "support_unit" "state" "muted" "source" "chordStab" "role" "Warm body" "level" "42" "vol" "48" "pan" "43")
+  (dict "lane" "counter_lane" "unit" "melodic_unit" "state" "muted" "source" "chordStab" "role" "Motion" "level" "46" "vol" "52" "pan" "58")
+}}
+<main class="studio-page studio-daw-shell" data-studio-plan-id="studio_atlas_lane_plan:generated_source_world_class_seed" data-studio-session-id="studio-session-browser-practice" data-studio-falkner-mode="local_fallback" data-studio-event-count="13">
+  <section class="studio-transport-rail" data-studio-region="transport" aria-label="Studio transport and status">
+    <div class="studio-brand-cell">
+      <p class="studio-kicker">EMPI Beats Studio</p>
+      <h1>Live Iteration Room</h1>
+    </div>
+    <div class="studio-controls" aria-label="Transport controls">
+      <button type="button" class="studio-button studio-button-primary">Start</button>
+      <button type="button" class="studio-button">Stop</button>
+      <button type="button" class="studio-button">Publish</button>
+    </div>
+    <div class="studio-status-grid">
+      <span><strong>Studio</strong> idle</span>
+      <span><strong>Transport</strong> stopped</span>
+      <span><strong>Bar</strong> 1</span>
+      <span><strong>Plan</strong> world class seed</span>
+    </div>
+  </section>
+
+  <section class="studio-daw-workspace" data-studio-region="workspace" aria-label="DAW workspace">
+    <aside class="studio-source-browser" data-studio-region="source-browser" aria-label="Source browser">
+      <div class="studio-panel-head">
+        <span>Channel Rack</span>
+        <span data-source-count>14 shown</span>
+      </div>
+      <label class="studio-search-label" for="studio-source-filter">Filter</label>
+      <input id="studio-source-filter" type="search" placeholder="snap, sub, motif..." aria-label="Filter generated sources">
+      <div class="studio-source-filters" aria-label="Source filters">
+        <button type="button" data-source-filter="all" aria-pressed="true">all</button>
+        <button type="button" data-source-filter="drum_unit">drums</button>
+        <button type="button" data-source-filter="bass_unit">bass</button>
+        <button type="button" data-source-filter="carry_forward">next</button>
+      </div>
+      <section class="studio-step-rack" aria-label="Drum step sequencer">
+        <div class="studio-panel-head">
+          <span>Steps</span>
+          <span>score grid</span>
+        </div>
+        {{ range first 3 $lanes }}
+        <div class="studio-step-row" data-step-lane="{{ .lane }}">
+          <span>{{ replace .lane "_lane" "" }}</span>
+          <div class="studio-step-buttons" aria-label="{{ .lane }} steps">
+            <button type="button" aria-pressed="true"></button>
+            <button type="button"></button>
+            <button type="button"></button>
+            <button type="button"></button>
+            <button type="button" aria-pressed="{{ if eq .lane "kick_lane" }}true{{ else }}false{{ end }}"></button>
+            <button type="button"></button>
+            <button type="button" aria-pressed="{{ if eq .lane "hat_lane" }}true{{ else }}false{{ end }}"></button>
+            <button type="button"></button>
+            <button type="button" aria-pressed="{{ if eq .lane "snare_lane" }}true{{ else }}false{{ end }}"></button>
+            <button type="button"></button>
+            <button type="button" aria-pressed="{{ if eq .lane "hat_lane" }}true{{ else }}false{{ end }}"></button>
+            <button type="button"></button>
+            <button type="button" aria-pressed="{{ if eq .lane "kick_lane" }}true{{ else }}false{{ end }}"></button>
+            <button type="button"></button>
+            <button type="button"></button>
+            <button type="button" aria-pressed="{{ if ne .lane "snare_lane" }}true{{ else }}false{{ end }}"></button>
+          </div>
+        </div>
+        {{ end }}
+        <div class="studio-pattern-language" data-studio-loop-grid="empi_step_loop_grid_v1" aria-label="Pattern notation">
+          <span>Pattern</span>
+          <code>bd ~ ~ ~ bd ~ ~ ~ bd ~ sd ~ bd ~ hh ~</code>
+        </div>
+        <div class="studio-groove-strip" aria-label="Groove controls">
+          <span>Groove</span>
+          <button type="button" data-groove-control="swing">swing tight</button>
+          <button type="button" data-groove-control="accent">accent strong</button>
+          <button type="button" data-groove-control="chance">seeded chance</button>
+        </div>
+      </section>
+      <ul class="studio-source-list">
+        <li data-source-card data-source-lane="kick_lane" data-source-unit="drum_unit" data-source-tags="knock punch short selected">
+          <span>kick_lane</span><strong>t_kick</strong><em>knock · punch</em>
+        </li>
+        <li data-source-card data-source-lane="kick_lane" data-source-unit="drum_unit" data-source-tags="knock low tight alternate">
+          <span>kick alt</span><strong>t_kick_deep</strong><em>low · tight</em>
+        </li>
+        <li data-source-card data-source-lane="snare_lane" data-source-unit="drum_unit" data-source-tags="snap dry short_tail selected carry_forward">
+          <span>snare_lane</span><strong>t_snare</strong><em>snap · dry · next</em>
+        </li>
+        <li data-source-card data-source-lane="snare_lane" data-source-unit="drum_unit" data-source-tags="rim crack ghost alternate">
+          <span>snare alt</span><strong>rimCrack</strong><em>rim · ghost</em>
+        </li>
+        <li data-source-card data-source-lane="hat_lane" data-source-unit="drum_unit" data-source-tags="swing tick bright selected">
+          <span>hat_lane</span><strong>t_hat</strong><em>swing · bright</em>
+        </li>
+        <li data-source-card data-source-lane="hat_lane" data-source-unit="drum_unit" data-source-tags="open hat lift alternate">
+          <span>hat alt</span><strong>openHatLift</strong><em>open · lift</em>
+        </li>
+        <li data-source-card data-source-lane="bass_lane" data-source-unit="bass_unit" data-source-tags="sub weight sustain selected">
+          <span>bass_lane</span><strong>analogBass</strong><em>sub · weight</em>
+        </li>
+        <li data-source-card data-source-lane="bass_lane" data-source-unit="bass_unit" data-source-tags="pluck mid bounce alternate">
+          <span>bass alt</span><strong>pluckBass</strong><em>mid · bounce</em>
+        </li>
+        <li data-source-card data-source-lane="texture_lane" data-source-unit="texture_unit" data-source-tags="air impact noise selected">
+          <span>texture_lane</span><strong>impact</strong><em>air · texture</em>
+        </li>
+        <li data-source-card data-source-lane="texture_lane" data-source-unit="texture_unit" data-source-tags="vinyl grain room alternate">
+          <span>texture alt</span><strong>vinylRoom</strong><em>grain · room</em>
+        </li>
+        <li data-source-card data-source-lane="support_lane" data-source-unit="support_unit" data-source-tags="warm chord body selected">
+          <span>support_lane</span><strong>chordStab</strong><em>warm · body</em>
+        </li>
+        <li data-source-card data-source-lane="support_lane" data-source-unit="support_unit" data-source-tags="pad soft lift alternate">
+          <span>support alt</span><strong>softPadLift</strong><em>pad · lift</em>
+        </li>
+        <li data-source-card data-source-lane="counter_lane" data-source-unit="melodic_unit" data-source-tags="motif bright movement selected carry_forward">
+          <span>counter_lane</span><strong>chordStab</strong><em>motif · next</em>
+        </li>
+        <li data-source-card data-source-lane="counter_lane" data-source-unit="melodic_unit" data-source-tags="call response hook alternate">
+          <span>counter alt</span><strong>callMotif</strong><em>call · hook</em>
+        </li>
+      </ul>
+    </aside>
+
+    <section class="studio-arrangement" data-studio-region="arrangement" aria-label="Lane timeline">
+      <div class="studio-arrangement-head">
+        <div>
+          <p class="studio-kicker">Playlist</p>
+          <h2>Arrangement</h2>
+        </div>
+        <div class="studio-section-pill" aria-label="Current section">
+          <span>Section</span>
+          <strong data-studio-current-section>intro</strong>
+        </div>
+      </div>
+
+      <div class="studio-bar-ruler" data-studio-current-bar="1" aria-label="Bar ruler">
+        <span data-bar="1">bar 1</span><span data-bar="5">bar 5</span><span data-bar="9">bar 9</span><span data-bar="13">bar 13</span><span data-bar="17">bar 17</span>
+      </div>
+
+      <div class="studio-skeleton-strip" data-arrangement-skeleton="empi_arrangement_skeleton_v1" aria-label="Arrangement skeleton">
+        <span data-section-role="intro">intro</span>
+        <span data-section-role="verse">verse</span>
+        <span data-section-role="build">build</span>
+        <span data-section-role="drop">drop</span>
+        <span data-section-role="outro">outro</span>
+      </div>
+
+      <div class="studio-track-list" aria-label="Canonical lane tracks">
+        {{ range $lanes }}
+        <article class="studio-lane-card studio-track-row" data-studio-lane="{{ .lane }}" data-color-unit="{{ .unit }}" data-source="{{ .source }}">
+          <div class="studio-track-identity">
+            <h2>{{ .lane }}</h2>
+            <p>{{ .unit }} · {{ .role }}</p>
+            <span class="studio-state studio-state-{{ .state }}">{{ .state }}</span>
+          </div>
+          <div class="studio-track-source">
+            <span>{{ .source }}</span>
+            <small>{{ .role }}</small>
+          </div>
+          <div class="studio-track-clips" data-timeline-lane="{{ .lane }}" aria-label="{{ .lane }} timeline">
+            <span class="studio-clip-cell studio-clip-active" data-bar-cell="1" data-loop-pattern="intro_loop_a"><span>intro</span></span>
+            <span class="studio-clip-cell" data-bar-cell="5" data-loop-pattern="verse_loop_a"><span>verse</span></span>
+            <span class="studio-clip-cell{{ if eq .lane "snare_lane" }} studio-clip-scheduled{{ end }}" data-bar-cell="9" data-loop-pattern="build_loop_a"{{ if eq .lane "snare_lane" }} data-mutation-marker="scheduled"{{ end }}><span>{{ if eq .lane "snare_lane" }}swap{{ else }}build{{ end }}</span></span>
+            <span class="studio-clip-cell{{ if eq .lane "counter_lane" }} studio-clip-scheduled{{ end }}" data-bar-cell="13" data-loop-pattern="drop_loop_a"{{ if eq .lane "counter_lane" }} data-mutation-marker="scheduled"{{ end }}><span>{{ if eq .lane "counter_lane" }}enter{{ else }}drop{{ end }}</span></span>
+            <span class="studio-clip-cell" data-bar-cell="17" data-loop-pattern="outro_loop_a"><span>outro</span></span>
+          </div>
+        </article>
+        {{ end }}
+      </div>
+    </section>
+
+    <aside class="studio-inspector" data-studio-region="inspector" aria-label="EMPI decision inspector">
+      <section class="studio-decision-panel">
+        <div class="studio-panel-head">
+          <span>EMPI</span>
+          <span>decision cycle</span>
+        </div>
+        <ol class="studio-decision-flow" aria-label="EMPI decision flow">
+          <li data-decision-stage="intent" data-stage-state="active"><span>Intent</span><strong>snare cuts</strong></li>
+          <li data-decision-stage="pattern" data-stage-state="ready"><span>Pattern</span><strong>bar 9 swap</strong></li>
+          <li data-decision-stage="source" data-stage-state="ready"><span>Sound</span><strong>snap dry</strong></li>
+          <li data-decision-stage="producer" data-stage-state="ready"><span>Check</span><strong>accepted</strong></li>
+          <li data-decision-stage="replay" data-stage-state="ready"><span>Replay</span><strong>carry forward</strong></li>
+        </ol>
+      </section>
+
+      <section class="studio-five-things" aria-label="Five Things">
+        <h2>Five Things</h2>
+        <ul>
+          <li><span>Bounce</span><strong>kick and bass locked</strong></li>
+          <li><span>Pocket</span><strong>lazy, not sloppy</strong></li>
+          <li><span>Space</span><strong>room for voice</strong></li>
+          <li><span>Hook</span><strong>counter pending</strong></li>
+          <li><span>Build</span><strong>bar 13 lift</strong></li>
+        </ul>
+      </section>
+
+      <section class="studio-relation-panel" aria-label="Musical relations">
+        <div class="studio-panel-head">
+          <span>Relations</span>
+          <span>musical checks</span>
+        </div>
+        <ul>
+          <li data-relation-check="kick_bass_lock"><span>Kick + Bass</span><strong>locked</strong></li>
+          <li data-relation-check="snare_pocket"><span>Snare</span><strong>pocket</strong></li>
+          <li data-relation-check="hat_motion"><span>Hats</span><strong>motion</strong></li>
+        </ul>
+      </section>
+
+      <section class="studio-autonomy-panel" data-autonomous-practice="empi_self_hearing_microloop_v1" aria-label="EMPI autonomous practice">
+        <div class="studio-panel-head">
+          <span>Autonomous Practice</span>
+          <span>EMPI active</span>
+        </div>
+        <ol>
+          <li data-microloop-stage="observing"><span>Observing</span><strong>loop grid</strong></li>
+          <li data-microloop-stage="orienting"><span>Orienting</span><strong>tighten pocket</strong></li>
+          <li data-microloop-stage="selected"><span>Selected</span><strong>snare pocket</strong></li>
+          <li data-microloop-stage="scheduled"><span>Boundary</span><strong>next bar</strong></li>
+          <li data-microloop-stage="self-correction"><span>Self-correction</span><strong>compact replay</strong></li>
+        </ol>
+      </section>
+
+      <section class="studio-section-baseline-panel" data-section-baseline="empi_section_stack_best_baseline_runtime_handoff_v1" aria-label="Selected section baseline">
+        <div class="studio-panel-head">
+          <span>Section Baseline</span>
+          <span>continue from best</span>
+        </div>
+        <ul>
+          <li data-section-baseline-field="selected"><span>Selected</span><strong>low-end clarity</strong></li>
+          <li data-section-baseline-field="latest"><span>Latest</span><strong>density balance</strong></li>
+          <li data-section-baseline-field="score"><span>Structural</span><strong>0.73 > 0.69</strong></li>
+          <li data-section-baseline-field="continue"><span>Next</span><strong>continue pass16</strong></li>
+        </ul>
+      </section>
+
+      <section class="studio-etude-panel" data-pattern-etude="empi_pattern_etude_catalog_v1" aria-label="EMPI pattern etude">
+        <div class="studio-panel-head">
+          <span>Pattern Etude</span>
+          <span>known form</span>
+        </div>
+        <ul>
+          <li data-etude-field="current"><span>Current</span><strong>trap_hat_roll_etude</strong></li>
+          <li data-etude-field="target"><span>Target</span><strong>build + pocket</strong></li>
+          <li data-etude-field="lane-focus"><span>Lanes</span><strong>hat, snare</strong></li>
+          <li data-etude-field="next-mutation"><span>Mutation</span><strong>hat motion</strong></li>
+          <li data-etude-field="curriculum-next"><span>Next</span><strong>house_four_on_floor_etude</strong></li>
+        </ul>
+      </section>
+
+      <section class="studio-etude-runtime-panel" data-etude-hearing-loop="empi_etude_hearing_replay_packet_v1" aria-label="Runtime-backed etude status">
+        <div class="studio-panel-head">
+          <span>Etude Runtime</span>
+          <span data-etude-runtime-state="ready">preview ready</span>
+        </div>
+        <ul>
+          <li data-etude-runtime-field="current-etude"><span>Etude</span><strong>house_four_on_floor_etude</strong></li>
+          <li data-etude-runtime-field="source-roles"><span>Sounds</span><strong>kick, hat, bass</strong></li>
+          <li data-etude-runtime-field="runtime"><span>Runtime</span><strong>SuperCollider ready</strong></li>
+          <li data-etude-runtime-field="mutation"><span>Mutation</span><strong>hat motion next bar</strong></li>
+          <li data-etude-runtime-field="replay"><span>Replay</span><strong>symbolic complete</strong></li>
+        </ul>
+      </section>
+
+      <form class="studio-directive" aria-label="External critique">
+        <label for="studio-directive-input">External critique</label>
+        <div>
+          <input id="studio-directive-input" name="directive" type="text" value="make the snare less polite">
+          <button type="button" class="studio-button studio-button-primary">Send</button>
+        </div>
+        <label class="studio-heard-toggle">
+          <input id="studio-heard-feedback" type="checkbox" name="heard_feedback">
+          <span>heard feedback for next take</span>
+        </label>
+        <div class="studio-quick-directions" aria-label="Quick directions">
+          <button type="button" data-quick-direction="strip it back">strip</button>
+          <button type="button" data-quick-direction="build">build</button>
+          <button type="button" data-quick-direction="drop">drop</button>
+          <button type="button" data-quick-direction="more bounce">bounce</button>
+          <button type="button" data-quick-direction="more space">space</button>
+          <button type="button" data-quick-direction="snare less polite">snare</button>
+          <button type="button" data-quick-direction="add counter">counter</button>
+          <button type="button" data-quick-direction="add support">support</button>
+        </div>
+      </form>
+
+      <details class="studio-terminal">
+        <summary class="studio-terminal-head">
+          <span>Event Feed</span>
+          <span id="studio-terminal-mode">fixture</span>
+        </summary>
+        <ol id="studio-terminal-feed" aria-live="polite"></ol>
+      </details>
+    </aside>
+  </section>
+
+  <section class="studio-mixer" data-studio-region="mixer" aria-label="Mixer strips">
+    <article class="studio-mixer-strip studio-master-strip" data-mixer-role="master">
+      <header>
+        <strong>Master</strong>
+        <span>mix bus</span>
+      </header>
+      <div class="studio-mixer-controls">
+        <label class="studio-pan-control" aria-label="Master pan"><span>PAN</span><input type="range" min="0" max="100" value="50"></label>
+        <label class="studio-fader" aria-label="Master volume"><span>VOL</span><input type="range" min="0" max="100" value="86" orient="vertical"></label>
+        <div class="studio-meter" aria-label="Master meter"><span style="height: 88%"></span></div>
+      </div>
+      <footer>
+        <button type="button">-</button>
+        <button type="button">+</button>
+        <button type="button">M</button>
+        <button type="button">S</button>
+      </footer>
+    </article>
+    {{ range $lanes }}
+    <article class="studio-mixer-strip" data-studio-lane="{{ .lane }}" data-color-unit="{{ .unit }}">
+      <header>
+        <strong>{{ .lane }}</strong>
+        <span>{{ .source }}</span>
+      </header>
+      <div class="studio-mixer-controls">
+        <label class="studio-pan-control" aria-label="{{ .lane }} pan"><span>PAN</span><input type="range" min="0" max="100" value="{{ .pan }}"></label>
+        <label class="studio-fader" aria-label="{{ .lane }} volume"><span>VOL</span><input type="range" min="0" max="100" value="{{ .vol }}" orient="vertical"></label>
+        <div class="studio-meter" aria-label="{{ .lane }} meter"><span style="height: {{ .level }}%"></span></div>
+      </div>
+      <footer>
+        <button type="button">-</button>
+        <button type="button">+</button>
+        <button type="button">M</button>
+        <button type="button">S</button>
+      </footer>
+    </article>
+    {{ end }}
+  </section>
+</main>
+<script src="/js/studio-live-iteration.js" defer></script>
+{{ end }}

@@ -82,9 +82,28 @@ function getPracticeComposition(meta) {
     || null;
 }
 
-function isQaProbe(meta) {
+function hasComponentizedRealizationSpec(meta) {
+  const request = meta && meta.realization_request;
+  const spec = request && request.realization_spec;
+  return !!(spec && Array.isArray(spec.component_ids) && spec.component_ids.length > 0);
+}
+
+function hasPatternEnginePlanAdherence(meta) {
   const composition = getPracticeComposition(meta);
-  return !!(composition && composition.motivation === 'qa_probe');
+  const execution = (meta && meta.studio_composition_execution)
+    || (meta && meta.composition_phase_result && meta.composition_phase_result.execution)
+    || (meta && meta.realization_request && meta.realization_request.studio_composition_execution)
+    || null;
+  const compositionSource = (composition && composition.composition_source)
+    || (meta && meta.realization_request && meta.realization_request.studio_composition && meta.realization_request.studio_composition.composition_source)
+    || null;
+  return compositionSource === 'pattern_engine' && execution && execution.mode === 'plan-adherence';
+}
+
+function isTestRender(meta) {
+  const composition = getPracticeComposition(meta);
+  if (composition && composition.motivation === 'qa_probe') return true;
+  return hasComponentizedRealizationSpec(meta) && hasPatternEnginePlanAdherence(meta);
 }
 
 function collectTestComponentIds(meta) {
@@ -381,7 +400,7 @@ function gatherAllQaEntries() {
   const entries = [];
   for (const dir of dirs) {
     const meta = readJSON(path.join(sessionsDir, dir, 'meta.json'));
-    if (!meta || !isQaProbe(meta) || meta.render_ok !== true) continue;
+    if (!meta || !isTestRender(meta) || meta.render_ok !== true) continue;
     const composition = getPracticeComposition(meta);
     entries.push({
       slug: slugify(meta.session_id || dir),
@@ -410,7 +429,7 @@ function main() {
     console.error(`Missing meta.json for ${sessionId}`);
     process.exit(1);
   }
-  if (!isQaProbe(meta)) {
+  if (!isTestRender(meta)) {
     console.error(`${sessionId} is not a qa_probe session`);
     process.exit(1);
   }

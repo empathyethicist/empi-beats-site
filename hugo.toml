@@ -42,10 +42,14 @@ timeZone = "America/Los_Angeles"
     url = "/music/"
     weight = 4
   [[menus.main]]
+    name = "Studio"
+    url = "/studio/"
+    weight = 5
+  [[menus.main]]
     name = "How It Works"
     url = "/how-it-works/"
-    weight = 5
+    weight = 6
   [[menus.main]]
     name = "About"
     url = "/about/"
-    weight = 6
+    weight = 7
