@@ -310,64 +310,94 @@
 
   // ---- EMPI asks ----
   let askPlayer = null;
+  // EMPI asks, as a feed: one ask per screen, playing on its own (1 then 2, the same stretch of each, alternating);
+  // heart the better one or say Same, then the next ask comes up. Blind: the order is random, the names show after.
+  const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.6 4.5c2.1 0 3.6 1.2 4.4 2.6h2c.8-1.4 2.3-2.6 4.4-2.6 3.6 0 5.7 3.9 4.2 7.3C19.5 16.4 12 21 12 21z"/></svg>';
+  let feedTour = null;
+  function askCard(a) {
+    // The kinds EMPI asks about, as two sides plus how to send the answer.
+    let title; let sides; let send;
+    if (a.kind === 'blind_pair') {
+      title = `${GENRE_NAME[a.genre] || a.genre}: the last version or the new one?`;
+      sides = [{ id: 'before', src: a.a, label: 'the last version' }, { id: 'new', src: a.b, label: 'the new version' }];
+      send = (o, choice) => api('/api/verdict', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ review: a.review, genre: a.genre, first: o[0].id, second: o[1].id, choice }) });
+    } else if (a.kind === 'version_pair') {
+      title = `${a.title}: two versions`;
+      sides = [{ ...a.a }, { ...a.b }];
+      send = (o, choice) => api('/api/version-verdict', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ song: a.song, first: o[0].id, second: o[1].id, choice }) });
+    } else if (a.kind === 'sampler_pair') {
+      title = `${GENRE_NAME[a.genre] || a.genre} ${a.voice}: as it plays, or EMPI’s take?`;
+      sides = [{ ...a.a }, { ...a.b }];
+      send = (o, choice) => api('/api/sampler-verdict', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ session: a.session, first: o[0].id, second: o[1].id, choice }) });
+    } else {
+      return el('section', { class: 'ask-card' }, el('h3', { text: `${(GENRE_NAME[a.genre] || a.genre || '')} ${a.voice || ''}: EMPI could not decide between two sounds.` }),
+        el('a', { class: 'pill', href: '/feed/', text: 'Hear both in the Sound feed' }));
+    }
+    const order = crypto.getRandomValues(new Uint8Array(1))[0] & 1 ? sides : [sides[1], sides[0]];
+    const card = el('section', { class: 'ask-card', 'aria-label': title });
+    const pads = order.map((s, i) => { const b = el('button', { type: 'button', class: 'ask-pad', 'aria-pressed': 'false', 'aria-label': `Play ${i + 1}` }, el('span', { text: String(i + 1) })); b.addEventListener('click', () => card._tour && card._tour.jump(i)); return b; });
+    const now = el('p', { class: 'ask-now', 'aria-live': 'polite', text: '' });
+    const out = el('p', { class: 'form-state ask-out', 'aria-live': 'polite' });
+    const answers = el('div', { class: 'ask-answers' });
+    const answer = (choice) => async () => {
+      answers.querySelectorAll('button').forEach((x) => { x.disabled = true; });
+      try {
+        const r = await send(order, choice);
+        const kept = r && r.adopted && r.adopted.kept ? ' EMPI keeps that for the next takes.' : '';
+        out.textContent = `${choice === 'same' ? 'Same.' : `You chose ${choice === 'first' ? 1 : 2}.`} 1 was ${order[0].label}, 2 was ${order[1].label}.${kept}`;
+        card.dataset.done = '';
+        const next = card.nextElementSibling;
+        setTimeout(() => { if (next) next.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, 1400);
+        askCountDown();
+      } catch (e) { out.textContent = `Not saved (${e.message}).`; answers.querySelectorAll('button').forEach((x) => { x.disabled = false; }); }
+    };
+    const heart = (i) => { const b = el('button', { type: 'button', class: 'ask-heart', 'aria-label': `${i + 1} is better` }); b.innerHTML = HEART; b.append(el('span', { text: String(i + 1) })); b.addEventListener('click', answer(i === 0 ? 'first' : 'second')); return b; };
+    const same = el('button', { type: 'button', class: 'pill ask-same', text: 'Same' }); same.addEventListener('click', answer('same'));
+    answers.append(heart(0), same, heart(1));
+    card.append(el('h3', { class: 'ask-title', text: title }), el('div', { class: 'ask-pads' }, ...pads), now, answers, out);
+    card._order = order; card._pads = pads; card._now = now;
+    return card;
+  }
+  // The tour on the card in view: the same stretch of 1 then 2 (a long piece: 8 s from 30 % in; a short one: all of it).
+  function startTour(card) {
+    stopTour();
+    const players = card._order.map((s) => { const p = new Audio(s.src); p.preload = 'auto'; return p; });
+    let i = 0; let timer = 0; let start = 0; let len = 0; let alive = true;
+    const ready = Promise.all(players.map((p) => new Promise((res) => { if (p.readyState >= 1) res(); else p.addEventListener('loadedmetadata', res, { once: true }); })));
+    const play = (k) => {
+      if (!alive) return;
+      i = k; players.forEach((p, j) => { if (j !== k) p.pause(); });
+      const p = players[k]; p.currentTime = start; p.play().catch(() => {});
+      card._pads.forEach((b, j) => b.setAttribute('aria-pressed', String(j === k)));
+      card._now.textContent = `Playing ${k + 1}`;
+      clearTimeout(timer); timer = setTimeout(() => play(1 - k), len * 1000);
+    };
+    ready.then(() => {
+      const d = Math.min(...players.map((p) => p.duration || 8));
+      start = d > 20 ? Math.round(d * 0.3) : 0; len = d > 20 ? 8 : d;
+      play(0);
+    });
+    feedTour = { card, jump: (k) => ready.then(() => play(k)), stop: () => { alive = false; clearTimeout(timer); players.forEach((p) => p.pause()); card._pads.forEach((b) => b.setAttribute('aria-pressed', 'false')); card._now.textContent = ''; } };
+    card._tour = feedTour;
+  }
+  function stopTour() { if (feedTour) feedTour.stop(); feedTour = null; }
+  function askCountDown() { const c = $('#ask-count'); const n = Math.max(0, Number(c.textContent) - 1); c.textContent = String(n); asking = n; mood(); if (!n) c.setAttribute('data-zero', ''); }
+  let feedSeen = null;
   async function loadAsks() {
-    const list = $('#ask-list'); list.replaceChildren();
+    const feed = $('#ask-feed'); feed.replaceChildren();
     try {
       const { asks = [] } = await api('/api/asks');
       const n = asks.length; asking = n; mood(); const c = $('#ask-count'); c.textContent = String(n); if (n) c.removeAttribute('data-zero'); else c.setAttribute('data-zero', '');
-      if (!n) { list.append(el('li', { class: 'empty', text: 'Nothing waiting. EMPI will ask when it is unsure.' })); return; }
-      for (const a of asks) list.append(a.kind === 'blind_pair' ? blindAsk(a) : a.kind === 'version_pair' ? versionAsk(a) : a.kind === 'sampler_pair' ? samplerAsk(a) : el('li', { class: 'ask' }, el('p', { text: `${a.genre.replace('_', '-')} ${a.voice}: EMPI could not decide between two sounds.` }), el('a', { class: 'pill', href: '/feed/', text: 'Hear both in the Sound feed' })));
-    } catch (e) { list.append(el('li', { class: 'state', text: `Could not load what EMPI is asking (${e.message}).` })); }
-  }
-  function blindAsk(a) {
-    const order = crypto.getRandomValues(new Uint8Array(1))[0] & 1 ? [['before', a.a], ['new', a.b]] : [['new', a.b], ['before', a.a]];
-    const li = el('li', { class: 'ask' }, el('p', { text: `${a.genre.replace('_', '-')}: which is better?` }));
-    const ab = el('div', { class: 'ab' }); const btns = order.map(([, src], i) => { const b = el('button', { type: 'button', 'aria-pressed': 'false', text: `Play ${i + 1}` }); b.addEventListener('click', () => {
-      if (askPlayer && askPlayer.dataset.src === src && !askPlayer.paused) { askPlayer.pause(); b.setAttribute('aria-pressed', 'false'); return; }
-      stop(); if (askPlayer) askPlayer.pause(); askPlayer = new Audio(src); askPlayer.dataset.src = src; askPlayer.play().catch(() => {}); btns.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-    }); return b; });
-    ab.append(...btns);
-    const out = el('p', { class: 'form-state', 'aria-live': 'polite' });
-    const pick = el('div', { class: 'pick' });
-    for (const [choice, label] of [['first', '1 is better'], ['same', 'Same'], ['second', '2 is better']]) {
-      const b = el('button', { type: 'button', class: 'pill', text: label });
-      b.addEventListener('click', async () => {
-        pick.querySelectorAll('button').forEach((x) => { x.disabled = true; });
-        try { await api('/api/verdict', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ review: a.review, genre: a.genre, first: order[0][0], second: order[1][0], choice }) });
-          out.textContent = `Saved. 1 was ${order[0][0] === 'new' ? 'the new version' : 'the last version'}, 2 was ${order[1][0] === 'new' ? 'the new version' : 'the last version'}.`; if (askPlayer) askPlayer.pause(); }
-        catch (e) { out.textContent = `Not saved (${e.message}).`; pick.querySelectorAll('button').forEach((x) => { x.disabled = false; }); }
-      });
-      pick.append(b);
-    }
-    li.append(ab, pick, out); return li;
-  }
-
-  // Two versions of a song, blind: the order is random; the names show after you pick.
-  function samplerAsk(a) {
-    return versionAsk({ song: a.session, title: `${GENRE_NAME[a.genre] || a.genre} ${a.voice}, as it plays or EMPI’s take`, a: a.a, b: a.b }, '/api/sampler-verdict', (v) => ({ session: a.session, first: v[0].id, second: v[1].id }));
-  }
-  function versionAsk(a, endpoint = '/api/version-verdict', bodyOf = (o) => ({ song: a.song, first: o[0].id, second: o[1].id })) {
-    const order = crypto.getRandomValues(new Uint8Array(1))[0] & 1 ? [a.a, a.b] : [a.b, a.a];
-    const li = el('li', { class: 'ask' }, el('p', { text: `${a.title}: two versions. Which is better?` }));
-    const ab = el('div', { class: 'ab' }); const btns = order.map((v, i) => { const b = el('button', { type: 'button', 'aria-pressed': 'false', text: `Play ${i + 1}` }); b.addEventListener('click', () => {
-      if (askPlayer && askPlayer.dataset.src === v.src && !askPlayer.paused) { askPlayer.pause(); b.setAttribute('aria-pressed', 'false'); return; }
-      stop(); if (askPlayer) askPlayer.pause(); askPlayer = new Audio(v.src); askPlayer.dataset.src = v.src; askPlayer.play().catch(() => {}); btns.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-    }); return b; });
-    ab.append(...btns);
-    const out = el('p', { class: 'form-state', 'aria-live': 'polite' }); const pick = el('div', { class: 'pick' });
-    for (const [choice, label] of [['first', '1 is better'], ['same', 'Same'], ['second', '2 is better']]) {
-      const b = el('button', { type: 'button', class: 'pill', text: label });
-      b.addEventListener('click', async () => {
-        pick.querySelectorAll('button').forEach((x) => { x.disabled = true; });
-        try {
-          const r = await api(endpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...bodyOf(order), choice }) });
-          const kept = r.adopted && r.adopted.kept ? ' EMPI keeps that voicing for the next takes.' : r.adopted && r.adopted.favourites ? ' EMPI keeps that sound as a favourite.' : '';
-          out.textContent = `Saved. 1 was ${order[0].label}, 2 was ${order[1].label}.${kept}`; if (askPlayer) askPlayer.pause(); loadAsks();
-        } catch (e) { out.textContent = `Not saved (${e.message}).`; pick.querySelectorAll('button').forEach((x) => { x.disabled = false; }); }
-      });
-      pick.append(b);
-    }
-    li.append(ab, pick, out); return li;
+      if (!n) { feed.append(el('section', { class: 'ask-card' }, el('p', { class: 'ask-title', text: 'Nothing waiting. EMPI will ask when it is unsure.' }))); return; }
+      for (const a of asks) feed.append(askCard(a));
+      feed.append(el('section', { class: 'ask-card' }, el('p', { class: 'ask-title', text: 'That’s everything EMPI was unsure about.' })));
+      if (feedSeen) feedSeen.disconnect();
+      feedSeen = new IntersectionObserver((entries) => {
+        for (const e of entries) if (e.isIntersecting && e.intersectionRatio >= 0.6 && e.target._order) { if (!feedTour || feedTour.card !== e.target) startTour(e.target); }
+        else if (!e.isIntersecting && feedTour && feedTour.card === e.target) stopTour();
+      }, { root: feed, threshold: [0, 0.6] });
+      feed.querySelectorAll('.ask-card').forEach((x) => feedSeen.observe(x));
+    } catch (e) { feed.append(el('section', { class: 'ask-card' }, el('p', { class: 'ask-title', text: `Could not load what EMPI is asking (${e.message}).` }))); }
   }
 
   // EMPI's sampler: its sessions, newest first, each with what it kept and why, and clips in context.
@@ -516,7 +546,8 @@
   $('#sampler').addEventListener('close', () => { if (samplerPlayer) samplerPlayer.pause(); });
   $('#open-versions').addEventListener('click', () => { $('#more').close(); loadVersions(); $('#versions').showModal(); });
   for (const id of ['#mixer', '#zoom']) $(id).addEventListener('click', () => $('#more').close());
-  $('#open-asks').addEventListener('click', () => { loadAsks(); $('#asks').showModal(); });
+  $('#open-asks').addEventListener('click', () => { stop(); loadAsks(); $('#asks').showModal(); });
+  $('#asks').addEventListener('close', () => { stopTour(); if (feedSeen) feedSeen.disconnect(); });
   document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => { b.closest('dialog').close(); if (askPlayer) askPlayer.pause(); }));
   document.addEventListener('keydown', (e) => { if (e.code === 'Space' && !e.target.closest('input, textarea, button, dialog')) { e.preventDefault(); S.playing ? stop() : play(); } });
   if (reduceMotion) document.documentElement.setAttribute('data-reduced', '');
