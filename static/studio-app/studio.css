@@ -276,7 +276,7 @@ a.pill { display: inline-flex; align-items: center; text-decoration: none; }
 .ask-time { color: var(--color-muted); font-variant-numeric: tabular-nums; font-size: 0.875rem; white-space: nowrap; }
 .ask-pick { max-width: 34ch; margin: 0; color: var(--color-ink-2); }
 .ask-guide-list { max-width: 34ch; margin: 0; padding-left: 1.4em; text-align: left; display: grid; gap: var(--space-xs); color: var(--color-ink); }
-.ask-pads-one { grid-template-columns: minmax(0, 1fr); width: min(200px, 100%); }
+.ask-pads.ask-pads-one { grid-template-columns: minmax(0, 1fr); width: min(200px, 100%); }
 .ask-no svg { width: 44px; height: 44px; fill: none; stroke: var(--color-ink); stroke-width: 1.6; }
 .ask-feed { overflow-y: auto; overflow-x: clip; scroll-snap-type: y mandatory; overscroll-behavior: contain; }
 .ask-card { scroll-snap-align: start; scroll-snap-stop: always; min-height: 100%; display: grid; align-content: center; justify-items: center; gap: var(--space-md); padding: var(--space-lg) 0 calc(var(--space-lg) + env(safe-area-inset-bottom)); text-align: center; }

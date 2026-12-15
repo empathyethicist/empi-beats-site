@@ -417,7 +417,7 @@
       i = k; players.forEach((p, j) => { if (j !== k) p.pause(); });
       const p = players[k]; p.currentTime = start; p.play().catch(() => {});
       card._pads.forEach((b, j) => b.setAttribute('aria-pressed', String(j === k)));
-      card._now.textContent = `Playing ${k + 1}`;
+      card._now.textContent = players.length > 1 ? `Playing ${k + 1}` : 'Playing';
       clearTimeout(timer); timer = setTimeout(() => play((k + 1) % players.length), Math.max(1, Math.min(len, dur - start)) * 1000);
     };
     ready.then(() => {
