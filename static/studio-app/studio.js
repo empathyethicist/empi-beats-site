@@ -675,3 +675,6 @@
     else { $('#title').textContent = 'No projects yet'; $('#main').setAttribute('aria-busy', 'false'); $('#facts').replaceChildren(el('div', {}, el('dt', { text: 'Next' }), el('dd', { text: 'EMPI’s next render opens here' }))); }
   })();
 })();
+
+// Installable app: the shell works offline; live data always comes from the network (sw.js).
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => {});
