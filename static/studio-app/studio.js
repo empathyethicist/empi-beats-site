@@ -382,7 +382,13 @@
     if (a.kind === 'guest_part' && !a.b) return guestNotesCard(a);
     // The kinds EMPI asks about, as two sides plus how to send the answer.
     let title; let sides; let send;
-    if (a.kind === 'guest_part') {
+    if (a.kind === 'note_followup') {
+      // Done: before/after. The take he noted against the one EMPI made since, from just before his bar.
+      title = `${a.title}, bar ${a.bar}${a.lane ? ` (${a.lane})` : ''}: you said “${a.note}”. Which is better?`;
+      sides = [{ ...a.a }, { ...a.b }];
+      send = (o, choice) => api('/api/note-followup', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ note_project: a.note_project, note_at: a.note_at, first: o[0].id, choice }) });
+    } else if (a.kind === 'guest_part') {
       // Blind: the mix with and without the guest's part, from where it starts. Hearting "with" uses it.
       title = `${a.project_title}: with or without a guest ${a.role}?`;
       sides = [{ id: 'without', src: a.a, label: 'without the part' }, { id: 'with', src: a.b, label: `with ${a.guest.name}’s ${a.role}` }];
@@ -448,7 +454,8 @@
     ready.then(() => {
       const d = Math.min(...players.map((p) => p.duration || 8));
       // one record (a sample to approve) plays on from 30 % in; a pair alternates the same 8 s
-      start = d > 20 ? Math.round(d * 0.3) : 0; len = players.length === 1 ? d : d > 20 ? 8 : d; dur = d;
+      const at = card._order[0].start_s;   // a follow-up starts just before the bar the note was about
+      start = at != null ? Math.min(at, Math.max(0, d - 1)) : d > 20 ? Math.round(d * 0.3) : 0; len = players.length === 1 ? d : d > 20 ? 8 : d; dur = d;
       if (seek) {
         seek.max = String(Math.floor(d)); seek.removeAttribute('disabled'); show(start);
         seek.oninput = () => { dragging = true; show(Number(seek.value)); };
@@ -493,11 +500,25 @@
     if (ap) card.append(el('p', { class: 'ask-pick', text: `${ap.want ? 'EMPI is digging' : 'EMPI is not digging right now'}: ${ap.reasons[0]}.` }));
     return card;
   }
+  // How the Producer hears the Founder: how often it prefers what he picked blind (tools/producer_calibration.js).
+  let calibration = null;
+  const DIM_WORDS = { pocket: 'pocket', frequency_clarity: 'clarity', density_balance: 'density', timing_intention: 'timing', timbral_coherence: 'sound coherence', energy_arc: 'energy arc' };
+  function producerHears() {
+    const c = calibration; const card = el('section', { class: 'ask-card ask-guide', 'aria-label': 'How the Producer hears you' });
+    const off = Object.entries(c.by_dimension || {}).filter(([, v]) => v.votes >= 3).sort((x, y) => x[1].toward_founder - y[1].toward_founder).slice(0, 2)
+      .map(([d, v]) => `${DIM_WORDS[d] || d} (${Math.round(v.toward_founder * 100)}% with you)`);
+    card.append(el('h3', { class: 'ask-title', text: 'How the Producer hears you' }),
+      el('p', { class: 'ask-facts', text: `It prefers what you picked blind ${Math.round(c.agreement * 100)}% of the time (${c.votes} votes).` }),
+      ...(off.length ? [el('p', { class: 'ask-pick', text: `Most out of step: ${off.join(', ')}.` })] : []),
+      el('p', { class: 'ask-facts', text: 'The Producer only changes when you say so.' }));
+    return card;
+  }
   let feedSeen = null;
   async function loadAsks() {
     try {
       askItems = (await api('/api/asks')).asks || [];
       try { guidelines = await api('/api/sample-guidelines'); } catch (_) { guidelines = null; }
+      try { calibration = await api('/api/producer-calibration'); } catch (_) { calibration = null; }
       askCounts(); renderAsks();
     }
     catch (e) { $('#ask-feed').replaceChildren(el('section', { class: 'ask-card' }, el('p', { class: 'ask-title', text: `Could not load what EMPI is asking (${e.message}).` }))); }
@@ -508,6 +529,7 @@
     {
       const asks = askItems.filter((a) => !a._done && (askFilter === 'all' || askGroup(a) === askFilter)); const n = asks.length;
       if (askFilter === 'samples' && guidelines) feed.append(howWePick());
+      if (askFilter === 'taste' && calibration && calibration.votes) feed.append(producerHears());
       if (!n) { feed.append(el('section', { class: 'ask-card' }, el('p', { class: 'ask-title', text: askFilter === 'samples' ? 'No samples waiting for you.' : 'Nothing waiting. EMPI will ask when it is unsure.' }))); return; }
       for (const a of asks) feed.append(askCard(a));
       feed.append(el('section', { class: 'ask-card' }, el('p', { class: 'ask-title', text: 'That’s everything EMPI was unsure about.' })));
