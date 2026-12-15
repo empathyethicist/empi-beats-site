@@ -405,7 +405,16 @@
       if (b) { $('#jam-parts').setAttribute('aria-pressed', String(!!b.parts)); for (const x of $('#jam-roles').querySelectorAll('button')) x.setAttribute('aria-pressed', String(x.dataset.role === b.role)); }
       const list = $('#jam-intents'); list.replaceChildren();
       for (const i of (j.intents || []).slice(-4).reverse()) list.append(el('li', { class: 'change' }, el('div', { class: 'bubble' }, el('p', { text: intentText(i) }))));
-    } catch (e) { $('#jam-state').textContent = 'EMPI\'s performance node is not reachable. Start it with: empi-node start --link --jam <its mesh address>'; }
+      $('#jam-start').hidden = true; $('#jam-mic-label').hidden = true;
+    } catch (e) {
+      // Not playing: ask the node's agent; offer one tap to start EMPI.
+      if (Date.now() < jamErrorUntil) return;
+      try {
+        const n = await api('/api/node');
+        $('#jam-state').textContent = n.running ? 'EMPI is starting. A moment.' : 'EMPI is not playing.';
+        $('#jam-start').hidden = n.running; $('#jam-mic-label').hidden = n.running;
+      } catch (e2) { $('#jam-state').textContent = e2.message; $('#jam-start').hidden = true; $('#jam-mic-label').hidden = true; }
+    }
   }
   function openJam() {
     const roles = $('#jam-roles'); roles.replaceChildren();
@@ -435,6 +444,17 @@
   $('#open-changes').addEventListener('click', () => { $('#more').close(); $('#changes-sheet').showModal(); });
   $('#open-jam').addEventListener('click', openJam);
   $('#jam').addEventListener('close', () => clearInterval(jamTimer));
+  $('#jam-start').addEventListener('click', async (e) => {
+    const b = e.currentTarget; b.disabled = true; $('#jam-state').textContent = 'Starting EMPI. The first time it builds its instruments, which takes a minute.';
+    jamErrorUntil = Date.now() + 120000;
+    try { await api('/api/node', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'start', mic: $('#jam-mic').checked }) }); jamErrorUntil = 0; jamPoll(); }
+    catch (err) { jamErrorUntil = Date.now() + 6000; $('#jam-state').textContent = `EMPI did not start (${err.message}).`; }
+    finally { b.disabled = false; }
+  });
+  $('#jam-stop').addEventListener('click', async () => {
+    try { await api('/api/node', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'stop' }) }); $('#jam-state').textContent = 'EMPI stopped.'; jamErrorUntil = Date.now() + 3000; }
+    catch (err) { $('#jam-state').textContent = `Not stopped (${err.message}).`; }
+  });
   $('#jam-load').addEventListener('click', () => S.project && jamSteer('load', S.project.id));
   $('#jam-parts').addEventListener('click', (e) => jamSteer('parts', e.currentTarget.getAttribute('aria-pressed') !== 'true'));
   $('#jam-auto').addEventListener('click', (e) => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', String(on)); jamSteer('auto', on); });

@@ -244,3 +244,6 @@ a.pill { display: inline-flex; align-items: center; text-decoration: none; }
 #jam-intents li { display: block; }
 #jam-intents .bubble { width: 100%; }
 #jam .pill[aria-pressed="true"] { border-color: var(--color-accent); background: var(--color-paper-3); color: var(--color-accent); }
+
+/* Jam sheet: the mic choice under Start EMPI. */
+.jam-mic { display: flex; gap: var(--space-xs); align-items: center; min-height: 44px; }

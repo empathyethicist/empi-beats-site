@@ -80,11 +80,16 @@
 <dialog id="jam" class="sheet" aria-labelledby="jam-h">
   <div class="sheet-head"><h2 id="jam-h">Jam with EMPI</h2><button class="pill" type="button" data-close>Close</button></div>
   <p class="form-state" id="jam-state" aria-live="polite">Connecting to EMPI’s performance node.</p>
+  <div class="more-list" id="jam-power">
+    <button class="btn-primary" type="button" id="jam-start" hidden>Start EMPI</button>
+    <label class="jam-mic" id="jam-mic-label" hidden><input type="checkbox" id="jam-mic"> Use my mic (for voice cues; never recorded)</label>
+  </div>
   <dl class="facts" id="jam-facts"></dl>
   <div class="more-list">
     <button class="pill" type="button" id="jam-load">Load this song</button>
     <button class="pill" type="button" id="jam-parts" aria-pressed="false">EMPI plays its parts</button>
     <button class="pill" type="button" id="jam-auto" aria-pressed="true">EMPI moves through the song</button>
+    <button class="pill" type="button" id="jam-stop">Stop EMPI</button>
   </div>
   <h3 class="jam-h">EMPI’s role</h3>
   <div class="pick" id="jam-roles" role="group" aria-label="EMPI’s role"></div>
