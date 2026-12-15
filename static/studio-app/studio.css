@@ -215,3 +215,6 @@ button, input, textarea { font: inherit; color: inherit; }
 .opt { min-height: 44px; padding: 0 var(--space-md); border-radius: var(--radius-pill); border: var(--rule-hair) solid var(--color-rule); background: var(--color-paper-3); color: var(--color-ink); cursor: pointer; }
 .opt:hover { border-color: var(--color-accent); }
 .opt:disabled { background: var(--color-paper); color: var(--color-muted); cursor: not-allowed; }
+
+/* The DAW export is a link styled as a pill. */
+a.pill { display: inline-flex; align-items: center; text-decoration: none; }

@@ -45,6 +45,8 @@
 
   // ---- project ----
   async function open(id) {
+    // The session for any DAW that reads DAWproject (Bitwig, Studio One, Cubase …).
+    $('#daw').setAttribute('href', `/api/projects/${id}/dawproject`);
     stop(); S.pos = 0; S.mute.clear(); S.solo.clear(); S.ctx = null; S.nodes = {}; S.draws = []; S.blk = -1;
     const main = $('#main'); main.setAttribute('aria-busy', 'true');
     try {
