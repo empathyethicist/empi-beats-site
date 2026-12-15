@@ -236,7 +236,10 @@
   const lanesMode = () => S.mute.size > 0 || S.solo.size > 0;
   function audible(l) { return S.solo.size ? S.solo.has(l) : !S.mute.has(l); }
   function updateMode() {
-    const solo = [...S.solo]; $('#mode').textContent = solo.length === 1 && !S.mute.size ? `Hearing ${LANE_NAME[solo[0]]} alone. Tap it again for the full mix.` : lanesMode() ? 'Hearing the parts you chose (without the room and master).' : 'Playing the full mix. Tap a part to hear it alone.';
+    // The status line shows only when you hear something other than the full mix.
+    const solo = [...S.solo]; const mode = $('#mode');
+    mode.textContent = solo.length === 1 && !S.mute.size ? `Hearing ${LANE_NAME[solo[0]]} alone. Tap it again for the full mix.` : lanesMode() ? 'Hearing the parts you chose (without the room and master).' : '';
+    mode.hidden = !mode.textContent;
     document.querySelectorAll('.mt-row').forEach((n) => { if (lanesMode() && !audible(n.dataset.lane)) n.setAttribute('data-silent', ''); else n.removeAttribute('data-silent'); });
     for (const [l, a] of Object.entries(S.lanes)) a.muted = !audible(l);
     if (S.playing) { const t = now(); pauseAll(); startAt(t); } else tick(true);
@@ -267,7 +270,8 @@
     const strip = $('#strip'); const x = S.duration ? (t / S.duration) * strip.clientWidth : 0;
     if (S.playing && $('#mt').hasAttribute('data-zoom')) { const mt = $('#mt'); const head = $('.mt-head') ? $('.mt-head').offsetWidth : 0; const vis = mt.clientWidth - head; if (x < mt.scrollLeft || x > mt.scrollLeft + vis - 24) mt.scrollLeft = Math.max(0, x - vis / 3); }
     $('#playhead').style.transform = `translateX(${x.toFixed(1)}px)`;
-    $('#bar-now').textContent = `Bar ${bar}`; $('#section-now').textContent = sec ? sec.kind : '';
+    // The bar number alone keeps the transport roomy; screen readers still hear "Bar n".
+    $('#bar-now').textContent = String(bar); $('#bar-now').setAttribute('aria-label', `Bar ${bar}`); $('#section-now').textContent = sec ? sec.kind : '';
     document.querySelectorAll('.sec').forEach((n, i) => n.setAttribute('aria-current', String(S.sections[i] === sec)));
     if (S.loop && sec && S.playing && t >= S.map.secOfBar(sec.start + sec.bars) - 0.03) seek(S.map.secOfBar(sec.start));
     if (S.playing && lanesMode() && performance.now() - lastSync > 1000) { lastSync = performance.now(); const ref = t; for (const a of Object.values(S.lanes)) if (Math.abs(a.currentTime - ref) > 0.03) a.currentTime = ref; }
@@ -347,6 +351,10 @@
     e.currentTarget.setAttribute('aria-pressed', String(z)); e.currentTarget.textContent = z ? 'Zoom out' : 'Zoom in'; requestAnimationFrame(() => { redraw(); tick(true); }); });
   let rz = 0; window.addEventListener('resize', () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { redraw(); tick(true); }); });
   $('#open-library').addEventListener('click', () => $('#library').showModal());
+  // Everything that isn't the arrangement lives behind ⋯ so the song gets the screen.
+  $('#open-more').addEventListener('click', () => $('#more').showModal());
+  $('#open-changes').addEventListener('click', () => { $('#more').close(); $('#changes-sheet').showModal(); });
+  for (const id of ['#mixer', '#zoom']) $(id).addEventListener('click', () => $('#more').close());
   $('#open-asks').addEventListener('click', () => { loadAsks(); $('#asks').showModal(); });
   document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => { b.closest('dialog').close(); if (askPlayer) askPlayer.pause(); }));
   document.addEventListener('keydown', (e) => { if (e.code === 'Space' && !e.target.closest('input, textarea, button, dialog')) { e.preventDefault(); S.playing ? stop() : play(); } });

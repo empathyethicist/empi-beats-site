@@ -25,11 +25,8 @@
   </section>
 
   <section class="multi" aria-labelledby="lanes-h">
-    <div class="pane-head">
-      <h2 id="lanes-h">Your song</h2>
-      <p class="mode" id="mode">Playing the full mix. Tap a part to hear it alone.</p>
-      <span class="head-tools"><a class="pill" id="master-wav" href="#" download>Master (WAV)</a><a class="pill" id="daw" href="#" download>Open in your DAW</a><button class="pill" type="button" id="mixer" aria-pressed="false">Mixer</button><button class="pill" type="button" id="zoom" aria-pressed="false">Zoom in</button></span>
-    </div>
+    <h2 id="lanes-h" class="sr-only">Your song</h2>
+    <p class="mode" id="mode" hidden></p>
     <div class="mt" id="mt">
       <div class="mt-grid" id="mt-grid">
         <div class="mt-corner" aria-hidden="true"></div>
@@ -43,10 +40,6 @@
   </section>
 
   <div class="panes">
-    <section class="changes" aria-labelledby="changes-h">
-      <div class="pane-head"><h2 id="changes-h">What EMPI did</h2></div>
-      <ol id="changes" class="change-list"></ol>
-    </section>
     <section class="notes" aria-labelledby="notes-h">
       <div class="pane-head"><h2 id="notes-h">Your notes</h2></div>
       <ol id="notes" class="note-list"></ol>
@@ -65,9 +58,26 @@
   <button class="t-btn" type="button" id="loop" aria-pressed="false" aria-label="Loop this section">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2z"/></svg>
   </button>
-  <p class="where" aria-live="off"><span id="bar-now">Bar 1</span><span id="section-now" class="muted"></span></p>
+  <p class="where" aria-live="off"><span id="bar-now" aria-label="Bar 1">1</span><span id="section-now" class="muted"></span></p>
   <button class="pill pill-signal" type="button" id="open-note" aria-haspopup="dialog">Note</button>
+  <button class="t-btn t-more" type="button" id="open-more" aria-haspopup="dialog" aria-label="More">⋯</button>
 </footer>
+
+<dialog id="more" class="sheet" aria-labelledby="more-h">
+  <div class="sheet-head"><h2 id="more-h">More</h2><button class="pill" type="button" data-close>Close</button></div>
+  <div class="more-list">
+    <button class="pill" type="button" id="open-changes" aria-haspopup="dialog">What EMPI did</button>
+    <button class="pill" type="button" id="mixer" aria-pressed="false">Mixer</button>
+    <button class="pill" type="button" id="zoom" aria-pressed="false">Zoom in</button>
+    <a class="pill" id="master-wav" href="#" download>Master (WAV)</a>
+    <a class="pill" id="daw" href="#" download>Open in your DAW</a>
+  </div>
+</dialog>
+
+<dialog id="changes-sheet" class="sheet" aria-labelledby="changes-h">
+  <div class="sheet-head"><h2 id="changes-h">What EMPI did</h2><button class="pill" type="button" data-close>Close</button></div>
+  <ol id="changes" class="change-list"></ol>
+</dialog>
 
 <dialog id="library" class="sheet" aria-labelledby="library-h">
   <div class="sheet-head"><h2 id="library-h">Projects</h2><button class="pill" type="button" data-close>Close</button></div>

@@ -218,3 +218,20 @@ button, input, textarea { font: inherit; color: inherit; }
 
 /* The DAW export is a link styled as a pill. */
 a.pill { display: inline-flex; align-items: center; text-decoration: none; }
+
+/* Screen-reader-only labels (the arrangement keeps its heading without spending a row). */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* The ⋯ sheet: one column of large targets. */
+.more-list { display: grid; gap: var(--space-sm); }
+.more-list .pill { min-height: 48px; justify-content: center; }
+.t-more { font-size: 1.4rem; }
+
+/* The bar number reads large; its section sits under it. */
+#bar-now { font-size: 1.15rem; }
+
+/* Phones: tighter transport spacing so the bar and section stay readable beside the controls. */
+@media (max-width: 420px) {
+  .transport { gap: var(--space-xs); padding-inline: var(--space-xs); }
+  .transport #open-note { padding-inline: var(--space-sm); }
+  .where { flex: 1 1 auto; }
+}
