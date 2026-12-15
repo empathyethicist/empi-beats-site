@@ -20,8 +20,8 @@ export interface Exports {
   ese_swap(e: number, lane: number, everyBars: number, xfade: number, buf: number, start: number, offset: number, len: number, gain: number): number;
   ese_trigger(e: number, buf: number, lane: number, semitones: number, gain: number, attack: number, hold: number, release: number): void;
   ese_process(e: number, n: number): number;
-  ese_input_ptr(e: number, n: number): number;
-  ese_input_lane(e: number, lane: number): void;
+  ese_input_ptr(e: number, port: number, n: number): number;
+  ese_input_lane(e: number, port: number, lane: number): void;
   ese_frame_of_bar(e: number, bar: number): number;
   ese_next_bar(e: number, every: number): number;
   ese_param(e: number, at: number, id: number, value: number): void;
@@ -89,12 +89,12 @@ export class EngineCore {
 
   meter(lane: number): { peak: number; rms: number } { return { peak: this.x.ese_meter(this.e, lane, 0), rms: this.x.ese_meter(this.e, lane, 1) }; }
 
-  /** Route live input (SuperCollider, a mic) to a lane; -1 turns it off. */
-  inputLane(lane: number): void { this.x.ese_input_lane(this.e, lane); }
+  /** Route live input port `port` (SuperCollider, a WAM plugin, a mic) to a lane; -1 turns it off. */
+  inputLane(port: number, lane: number): void { this.x.ese_input_lane(this.e, port, lane); }
 
-  /** Stage `n` frames of live input (left, right) for the next `process`. */
-  input(left: Float32Array, right: Float32Array, n: number): void {
-    const ptr = this.x.ese_input_ptr(this.e, n); // may grow memory: take the buffer after it
+  /** Stage `n` frames of live input on `port` (left, right) for the next `process`. */
+  input(port: number, left: Float32Array, right: Float32Array, n: number): void {
+    const ptr = this.x.ese_input_ptr(this.e, port, n); // may grow memory: take the buffer after it
     const v = new Float32Array(this.x.memory.buffer, ptr, n * 2);
     for (let i = 0; i < n; i++) { v[2 * i] = left[i] ?? 0; v[2 * i + 1] = right[i] ?? 0; }
   }

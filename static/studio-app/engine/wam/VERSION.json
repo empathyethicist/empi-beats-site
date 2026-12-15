@@ -1,0 +1,2 @@
+{ "@webaudiomodules/sdk": { "version": "0.0.12", "license": "MIT", "published": "2024-07-26", "integrity": "sha512-8eV+7wX8Wjrkjs3sIysq508ehS4mBE…" },
+  "note": "Web Audio Modules 2 host SDK (dist/index.js), vendored for the EMPI Studio Engine plugin slot." }

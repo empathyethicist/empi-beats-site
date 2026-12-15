@@ -123,17 +123,25 @@ pub unsafe extern "C" fn ese_trigger(e: *mut Engine, buf: u32, lane: u32, semito
 #[no_mangle]
 pub unsafe extern "C" fn ese_process(e: *mut Engine, n: u32) -> *const f32 { eng(e).process(n as usize); eng(e).out.as_ptr() }
 
-/// Live-input staging for the next `ese_process` of `n` frames (interleaved stereo); fill, then process.
+/// Live-input staging on `port` for the next `ese_process` of `n` frames (interleaved stereo).
 /// # Safety
 /// `e` must be a live engine.
 #[no_mangle]
-pub unsafe extern "C" fn ese_input_ptr(e: *mut Engine, n: u32) -> *mut f32 { let i = &mut eng(e).input; i.clear(); i.resize(2 * n as usize, 0.0); i.as_mut_ptr() }
+pub unsafe extern "C" fn ese_input_ptr(e: *mut Engine, port: u32, n: u32) -> *mut f32 {
+    let en = eng(e); let p = port as usize;
+    if en.inputs.len() <= p { en.inputs.resize(p + 1, Vec::new()); }
+    let i = &mut en.inputs[p]; i.clear(); i.resize(2 * n as usize, 0.0); i.as_mut_ptr()
+}
 
-/// Route live input to `lane`; a negative lane turns live input off.
+/// Route live input `port` to `lane`; a negative lane turns that port off.
 /// # Safety
 /// `e` must be a live engine and `lane` valid.
 #[no_mangle]
-pub unsafe extern "C" fn ese_input_lane(e: *mut Engine, lane: i32) { eng(e).input_lane = if lane < 0 { None } else { Some(lane as usize) }; }
+pub unsafe extern "C" fn ese_input_lane(e: *mut Engine, port: u32, lane: i32) {
+    let en = eng(e); let p = port as usize;
+    if en.input_lanes.len() <= p { en.input_lanes.resize(p + 1, None); }
+    en.input_lanes[p] = if lane < 0 { None } else { Some(lane as usize) };
+}
 
 /// Transport frame where a 1-based bar starts on the tempo map.
 /// # Safety

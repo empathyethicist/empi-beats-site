@@ -57,10 +57,11 @@ pub struct Engine {
     pub out: Vec<f32>,
     /// f64 scratch the host fills (tempo ramps); aligned for f64 by construction.
     pub scratch: Vec<f64>,
-    /// Live input for this block (interleaved stereo), e.g. SuperCollider (SuperSonic) or a mic.
-    pub input: Vec<f32>,
-    /// The lane the live input plays on; it sounds whether or not the transport runs.
-    pub input_lane: Option<usize>,
+    /// Live input ports for this block (interleaved stereo each): SuperCollider (SuperSonic), a WAM
+    /// plugin, a mic. Port i plays on `input_lanes[i]`; live input sounds whether or not the
+    /// transport runs.
+    pub inputs: Vec<Vec<f32>>,
+    pub input_lanes: Vec<Option<usize>>,
     /// The master bus strip, and the reverb and delay returns with their effects.
     pub master: Strip,
     pub fx: [Strip; 2],
@@ -83,7 +84,7 @@ fn eq_power(x: f32) -> (f32, f32) { let a = x.clamp(0.0, 1.0) * core::f32::const
 impl Engine {
     pub fn new(sr: f64) -> Self {
         Engine { sr, buffers: Vec::new(), lanes: Vec::new(), tempo: TempoMap::new(120.0, &[]), frame: 0, playing: false,
-            loop_range: None, swaps: Vec::new(), fading: Vec::new(), voices: Vec::new(), out: vec![0.0; 2 * 128], scratch: Vec::new(), input: Vec::new(), input_lane: None,
+            loop_range: None, swaps: Vec::new(), fading: Vec::new(), voices: Vec::new(), out: vec![0.0; 2 * 128], scratch: Vec::new(), inputs: Vec::new(), input_lanes: Vec::new(),
             master: Strip::new(sr as f32), fx: [Strip::new(sr as f32), Strip::new(sr as f32)], reverb: Reverb::new(sr as f32), delay: Delay::new(sr as f32), master_peak: 0.0, taps: None }
     }
 
@@ -180,7 +181,9 @@ impl Engine {
                     l += s(0) * env * v.gain; r += s(1) * env * v.gain;
                     v.pos += v.rate; v.age += 1;
                 }
-                if self.input_lane == Some(li) && 2 * k + 1 < self.input.len() { l += self.input[2 * k]; r += self.input[2 * k + 1]; }
+                for (port, lane) in self.input_lanes.iter().enumerate() {
+                    if *lane == Some(li) { if let Some(buf) = self.inputs.get(port) { if 2 * k + 1 < buf.len() { l += buf[2 * k]; r += buf[2 * k + 1]; } } }
+                }
                 let trim = lane.gain;
                 let level = |k: Option<usize>| k.and_then(|kl| self.lanes.get(kl)).map(|kl| kl.strip.key.env).unwrap_or(0.0);
                 let key = level(lane.strip.duck_key());
@@ -270,11 +273,11 @@ mod tests {
     fn live_input_plays_on_its_lane_even_when_stopped() {
         let mut e = Engine::new(48000.0);
         let a = e.add_lane(); let b = e.add_lane();
-        e.input_lane = Some(b); e.input = vec![0.25; 2 * 8];
+        e.input_lanes = vec![None, Some(b)]; e.inputs = vec![vec![9.0; 16], vec![0.25; 2 * 8]];
         e.process(8);
         assert_eq!(e.out[0], 0.25);
         assert!((e.lanes[b].peak - 0.25).abs() < 1e-6 && e.lanes[a].peak == 0.0);
-        e.lanes[b].mute = true; e.process(8); assert_eq!(e.out[0], 0.0, "mute applies to live input");
+        e.lanes[b].mute = true; e.process(8); assert_eq!(e.out[0], 0.0, "mute applies to live input; an unrouted port is silent");
     }
 
     #[test]

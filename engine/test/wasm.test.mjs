@@ -44,6 +44,14 @@ test('meters report per lane', () => {
   assert.ok(Math.abs(e.meter(l).peak - 0.25) < 1e-6);
 });
 
+test('live input ports: each port plays on its own lane', () => {
+  const e = make(); const a = e.addLane(); const b = e.addLane();
+  e.inputLane(0, a); e.inputLane(1, b);
+  e.input(0, new Float32Array(8).fill(0.1), new Float32Array(8).fill(0.1), 8); e.input(1, new Float32Array(8).fill(0.2), new Float32Array(8).fill(0.2), 8);
+  const s = e.process(8); assert.ok(Math.abs(s[0] - 0.3) < 1e-6);
+  assert.ok(Math.abs(e.meter(b).peak - 0.2) < 1e-6);
+});
+
 test('mix settings by name reach the strip: the master clipper holds its ceiling', async () => {
   const { PARAM, toParams, MASTER } = await import(join(out, 'mixspec.js'));
   const e = make(); const b = e.addBuffer(tone(2000, 0.9)); const l = e.addLane();

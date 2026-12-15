@@ -6,6 +6,9 @@
 import { toParams, MASTER, REVERB, DELAY } from './mixspec.js';
                                                    
 
+/** Live input ports (SuperCollider, plugins, a mic): each becomes a lane. */
+export const LIVE_PORTS = 4;
+
                                                                                                                                                           
 
 export class StudioEngine {
@@ -15,6 +18,9 @@ export class StudioEngine {
           lanes = 0;
           asks = new Map                                 ();
           nextAsk = 1;
+          nextPort = 0;
+  /** Where the engine's files are served (absolute). */
+  base = './engine/';
           whens = new Map                                                         ();
   state              = { frame: 0, seconds: 0, meters: [], master: { peak: 0, gr: 0 } };
   /** Lane names, so a mix spec can address lanes by name. */
@@ -46,9 +52,10 @@ export class StudioEngine {
     const abs = new URL(base, globalThis.location?.href ?? base).href;
     await ctx.audioWorklet.addModule(`${abs}worklet.js`);
     const module = await WebAssembly.compileStreaming(fetch(`${abs}empi_studio_engine.wasm`));
-    const node = new AudioWorkletNode(ctx, 'empi-studio-engine', { numberOfInputs: 1, channelCount: 2, channelCountMode: 'explicit', outputChannelCount: [2], processorOptions: { module } });
+    const node = new AudioWorkletNode(ctx, 'empi-studio-engine', { numberOfInputs: LIVE_PORTS, channelCount: 2, channelCountMode: 'explicit', outputChannelCount: [2], processorOptions: { module } });
     node.connect(ctx.destination);
     const engine = new StudioEngine(ctx, node);
+    engine.base = abs;
     if (opts.supercollider !== false) {
       const { EmpiInstruments } = await import(`${abs}supercollider.js`);
       engine.empi = await EmpiInstruments.start(engine, abs);
@@ -108,10 +115,18 @@ export class StudioEngine {
 
   /** A live source (SuperCollider, a mic) becomes a lane: mixed, metered, muted and soloed like the rest. */
   live(source           , name = 'live')         {
+    if (this.nextPort >= LIVE_PORTS) throw new Error(`all ${LIVE_PORTS} live inputs are in use`);
+    const port = this.nextPort++;
     const lane = this.addLane(name);
-    this.node.port.postMessage({ op: 'input', lane });
-    source.connect(this.node);
+    this.node.port.postMessage({ op: 'input', port, lane });
+    source.connect(this.node, 0, port);
     return lane;
+  }
+
+  /** Load a Web Audio Module (WAM 2) plugin by URL: an instrument becomes a lane; an effect can sit on the master. */
+  async plugin(url        , opts                                                    = {}) {
+    const { loadPlugin } = await import(`${this.base}plugins.js`);
+    return loadPlugin(this, url, this.base, opts);
   }
 
   /** When a bar plays (AudioContext seconds): a given bar, or the next one on a multiple of `every`. */
