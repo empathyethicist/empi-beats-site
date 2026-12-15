@@ -66,6 +66,7 @@
 <dialog id="more" class="sheet" aria-labelledby="more-h">
   <div class="sheet-head"><h2 id="more-h">More</h2><button class="pill" type="button" data-close>Close</button></div>
   <div class="more-list">
+    <button class="pill" type="button" id="open-jam" aria-haspopup="dialog">Jam with EMPI</button>
     <button class="pill" type="button" id="open-versions" aria-haspopup="dialog">Versions</button>
     <button class="pill" type="button" id="open-changes" aria-haspopup="dialog">What EMPI did</button>
     <button class="pill" type="button" id="mixer" aria-pressed="false">Mixer</button>
@@ -74,6 +75,23 @@
     <a class="pill" id="daw" href="#" download>Open in your DAW</a>
     <a class="pill" id="ddex" href="#" download>Release data (DDEX)</a>
   </div>
+</dialog>
+
+<dialog id="jam" class="sheet" aria-labelledby="jam-h">
+  <div class="sheet-head"><h2 id="jam-h">Jam with EMPI</h2><button class="pill" type="button" data-close>Close</button></div>
+  <p class="form-state" id="jam-state" aria-live="polite">Connecting to EMPI’s performance node.</p>
+  <dl class="facts" id="jam-facts"></dl>
+  <div class="more-list">
+    <button class="pill" type="button" id="jam-load">Load this song</button>
+    <button class="pill" type="button" id="jam-parts" aria-pressed="false">EMPI plays its parts</button>
+    <button class="pill" type="button" id="jam-auto" aria-pressed="true">EMPI moves through the song</button>
+  </div>
+  <h3 class="jam-h">EMPI’s role</h3>
+  <div class="pick" id="jam-roles" role="group" aria-label="EMPI’s role"></div>
+  <h3 class="jam-h">Go to</h3>
+  <div class="pick" id="jam-sections" role="group" aria-label="Sections"></div>
+  <h3 class="jam-h">What EMPI is about to do</h3>
+  <ol class="change-list" id="jam-intents"></ol>
 </dialog>
 
 <dialog id="versions" class="sheet" aria-labelledby="versions-h">

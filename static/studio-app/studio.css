@@ -235,3 +235,6 @@ a.pill { display: inline-flex; align-items: center; text-decoration: none; }
   .transport #open-note { padding-inline: var(--space-sm); }
   .where { flex: 1 1 auto; }
 }
+
+/* The jam sheet: small headings between its groups. */
+.jam-h { font-size: 1rem; margin: var(--space-md) 0 var(--space-xs); color: var(--color-muted); }

@@ -381,6 +381,41 @@
     }
   }
 
+  // ---- the live jam (the EMPI Performance Node, through the Studio server) ----
+  const ROLE_WORDS = { lead: 'Lead', follow: 'Follow', drop: 'Drop', trade: 'Trade', fill: 'Fill' };
+  const INTENT_WORDS = { following_dylan: 'following you', taking_lead: 'taking the lead', holding_groove: 'holding the groove', preparing_drop: 'dropping out',
+    preparing_fill: 'playing a fill', trading_phrase: 'trading phrases', recovering: 'steadying the groove', safe_loop_active: 'keeping a safe loop', switching_layer: 'moving' };
+  let jamTimer = 0;
+  async function jamSteer(op, value) {
+    try { const r = await api('/api/jam', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op, value }) }); if (!r.ok) throw new Error(r.error || 'refused'); }
+    catch (e) { $('#jam-state').textContent = `Not sent (${e.message}).`; }
+  }
+  function intentText(i) {
+    const words = INTENT_WORDS[i.type] || i.type.replace(/_/g, ' ');
+    const why = i.why === 'cue' || i.why === 'manual' ? ' (you asked)' : i.why === 'song_form' ? ' (the song moves on)' : '';
+    return i.type === 'switching_layer' ? `Moving to the ${i.section} at bar ${i.at_bar}${why}.` : `EMPI is ${words} from bar ${i.at_bar}${why}.`;
+  }
+  async function jamPoll() {
+    try {
+      const j = await api('/api/jam'); const b = j.beat;
+      $('#jam-state').textContent = b ? '' : 'Connected. Waiting for the node\'s first beat.';
+      const facts = $('#jam-facts'); facts.replaceChildren();
+      if (b) for (const [k, v] of [['Section', b.section || 'none yet'], ['Bar', String(b.bar)], ['Tempo', `${b.bpm} BPM`], ['EMPI', ROLE_WORDS[b.role] || b.role], ['Link', b.link_peers ? `${b.link_peers} other app${b.link_peers > 1 ? 's' : ''}` : 'alone']])
+        facts.append(el('div', {}, el('dt', { text: k }), el('dd', { text: v })));
+      if (b) { $('#jam-parts').setAttribute('aria-pressed', String(!!b.parts)); for (const x of $('#jam-roles').querySelectorAll('button')) x.setAttribute('aria-pressed', String(x.dataset.role === b.role)); }
+      const list = $('#jam-intents'); list.replaceChildren();
+      for (const i of (j.intents || []).slice(-4).reverse()) list.append(el('li', { class: 'change' }, el('div', { class: 'bubble' }, el('p', { text: intentText(i) }))));
+    } catch (e) { $('#jam-state').textContent = 'EMPI\'s performance node is not reachable. Start it with: empi-node start --link --jam <its mesh address>'; }
+  }
+  function openJam() {
+    const roles = $('#jam-roles'); roles.replaceChildren();
+    for (const [r, label] of Object.entries(ROLE_WORDS)) { const b = el('button', { type: 'button', class: 'pill', text: label, 'aria-pressed': 'false' }); b.dataset.role = r; b.addEventListener('click', () => jamSteer('role', r)); roles.append(b); }
+    const secs = $('#jam-sections'); secs.replaceChildren();
+    const labels = [...new Set(((S.project && S.project.sections && S.project.sections.sections) || []))];
+    for (const l of labels) { const b = el('button', { type: 'button', class: 'pill', text: l }); b.addEventListener('click', () => jamSteer('goto', l)); secs.append(b); }
+    $('#more').close(); $('#jam').showModal(); jamPoll(); clearInterval(jamTimer); jamTimer = setInterval(jamPoll, 500);
+  }
+
   // ---- wiring ----
   $('#play').addEventListener('click', () => (S.playing ? stop() : play()));
   $('#to-section').addEventListener('click', () => { const sec = sectionAt(S.map ? S.map.barAt(now()) : 1); if (sec) seek(S.map.secOfBar(sec.start)); });
@@ -395,6 +430,11 @@
   // Everything that isn't the arrangement lives behind ⋯ so the song gets the screen.
   $('#open-more').addEventListener('click', () => $('#more').showModal());
   $('#open-changes').addEventListener('click', () => { $('#more').close(); $('#changes-sheet').showModal(); });
+  $('#open-jam').addEventListener('click', openJam);
+  $('#jam').addEventListener('close', () => clearInterval(jamTimer));
+  $('#jam-load').addEventListener('click', () => S.project && jamSteer('load', S.project.id));
+  $('#jam-parts').addEventListener('click', (e) => jamSteer('parts', e.currentTarget.getAttribute('aria-pressed') !== 'true'));
+  $('#jam-auto').addEventListener('click', (e) => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', String(on)); jamSteer('auto', on); });
   $('#open-versions').addEventListener('click', () => { $('#more').close(); loadVersions(); $('#versions').showModal(); });
   for (const id of ['#mixer', '#zoom']) $(id).addEventListener('click', () => $('#more').close());
   $('#open-asks').addEventListener('click', () => { loadAsks(); $('#asks').showModal(); });
