@@ -94,8 +94,8 @@ button, input, textarea { font: inherit; color: inherit; }
 .bubble { position: relative; padding: var(--space-sm) var(--space-md); border-radius: var(--radius-bubble); border-top-left-radius: 6px; background: var(--color-paper-2); box-shadow: var(--edge-light); }
 .note .bubble { background: var(--color-accent-soft); }
 .you { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--color-accent); color: var(--color-accent-ink); font-weight: 600; font-size: var(--text-sm); }
-.change button { all: unset; display: contents; cursor: pointer; }
-.change button:focus-visible .bubble { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.change > button { all: unset; display: contents; cursor: pointer; }
+.change > button:focus-visible .bubble { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .change:hover .bar-at { color: var(--color-accent); }
 .bar-at { display: block; font-variant-numeric: tabular-nums; color: var(--color-muted); font-size: var(--text-xs); margin-bottom: var(--space-3xs); }
 .change p, .note p { margin: 0; }
@@ -209,3 +209,9 @@ button, input, textarea { font: inherit; color: inherit; }
 .mt[data-mixer] .mt-head .ms { display: flex; }
 .mt-ruler .sec[data-quiet] span { visibility: hidden; }
 @media (min-width: 60rem) { :root { --head-w: 120px; --row-h: 60px; } .mt[data-mixer] { --head-w: 220px; } }
+
+/* EMPI's question: tappable meanings under its bubble. */
+.options { margin: var(--space-sm) 0 0; }
+.opt { min-height: 44px; padding: 0 var(--space-md); border-radius: var(--radius-pill); border: var(--rule-hair) solid var(--color-rule); background: var(--color-paper-3); color: var(--color-ink); cursor: pointer; }
+.opt:hover { border-color: var(--color-accent); }
+.opt:disabled { background: var(--color-paper); color: var(--color-muted); cursor: not-allowed; }

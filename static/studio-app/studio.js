@@ -195,7 +195,26 @@
   }
   const VERDICT = { love: 'Love it', fine: 'Fine', fix: 'Needs work' };
   // EMPI's answer to a note: what it understood and what it will do.
-  function addReply(r) { $('#notes').append(el('li', { class: 'change reply' }, face('excited'), el('div', { class: 'bubble' }, el('span', { class: 'bar-at', text: 'EMPI' }), el('p', { text: r.text })))); }
+  function addReply(r) {
+    const bubble = el('div', { class: 'bubble' }, el('span', { class: 'bar-at', text: 'EMPI' }), el('p', { text: r.text }));
+    const li = el('li', { class: 'change reply' }, face(r.options ? 'thoughtful' : 'excited'), bubble);
+    // When EMPI is unsure what you meant, it asks; one tap answers, and it remembers your words.
+    if (r.options && r.options.length) {
+      const opts = el('div', { class: 'choice options', role: 'group', 'aria-label': 'What you meant' });
+      for (const o of r.options) {
+        const b = el('button', { type: 'button', class: 'opt', text: o });
+        b.addEventListener('click', async () => {
+          opts.querySelectorAll('button').forEach((x) => { x.disabled = true; });
+          try { const j = await api('/api/clarify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ to: r.to, choice: o }) });
+            li.replaceWith(el('li', { class: 'change reply' }, face('excited'), el('div', { class: 'bubble' }, el('span', { class: 'bar-at', text: 'EMPI' }), el('p', { text: j.reply.text })))); }
+          catch (e) { opts.querySelectorAll('button').forEach((x) => { x.disabled = false; }); bubble.append(el('p', { class: 'form-state', 'data-error': '', text: `Not sent (${e.message}).` })); }
+        });
+        opts.append(b);
+      }
+      bubble.append(opts);
+    }
+    $('#notes').append(li);
+  }
   function addNote(f) {
     const list = $('#notes'); list.querySelector('.empty')?.remove();
     list.append(el('li', { class: 'note' }, el('span', { class: 'you', 'aria-hidden': 'true', text: 'You' }),
