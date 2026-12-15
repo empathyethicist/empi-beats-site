@@ -238,3 +238,9 @@ a.pill { display: inline-flex; align-items: center; text-decoration: none; }
 
 /* The jam sheet: small headings between its groups. */
 .jam-h { font-size: 1rem; margin: var(--space-md) 0 var(--space-xs); color: var(--color-muted); }
+
+/* Jam sheet: EMPI's intents as full-width lines; pressed choices read as on. */
+#jam-intents { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-xs); }
+#jam-intents li { display: block; }
+#jam-intents .bubble { width: 100%; }
+#jam .pill[aria-pressed="true"] { border-color: var(--color-accent); background: var(--color-paper-3); color: var(--color-accent); }

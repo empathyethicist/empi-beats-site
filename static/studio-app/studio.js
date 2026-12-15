@@ -385,10 +385,10 @@
   const ROLE_WORDS = { lead: 'Lead', follow: 'Follow', drop: 'Drop', trade: 'Trade', fill: 'Fill' };
   const INTENT_WORDS = { following_dylan: 'following you', taking_lead: 'taking the lead', holding_groove: 'holding the groove', preparing_drop: 'dropping out',
     preparing_fill: 'playing a fill', trading_phrase: 'trading phrases', recovering: 'steadying the groove', safe_loop_active: 'keeping a safe loop', switching_layer: 'moving' };
-  let jamTimer = 0;
+  let jamTimer = 0; let jamErrorUntil = 0;
   async function jamSteer(op, value) {
     try { const r = await api('/api/jam', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op, value }) }); if (!r.ok) throw new Error(r.error || 'refused'); }
-    catch (e) { $('#jam-state').textContent = `Not sent (${e.message}).`; }
+    catch (e) { $('#jam-state').textContent = `Not sent (${e.message}).`; jamErrorUntil = Date.now() + 6000; }
   }
   function intentText(i) {
     const words = INTENT_WORDS[i.type] || i.type.replace(/_/g, ' ');
@@ -398,7 +398,7 @@
   async function jamPoll() {
     try {
       const j = await api('/api/jam'); const b = j.beat;
-      $('#jam-state').textContent = b ? '' : 'Connected. Waiting for the node\'s first beat.';
+      if (Date.now() > jamErrorUntil) $('#jam-state').textContent = b ? '' : 'Connected. Waiting for the node\'s first beat.';
       const facts = $('#jam-facts'); facts.replaceChildren();
       if (b) for (const [k, v] of [['Section', b.section || 'none yet'], ['Bar', String(b.bar)], ['Tempo', `${b.bpm} BPM`], ['EMPI', ROLE_WORDS[b.role] || b.role], ['Link', b.link_peers ? `${b.link_peers} other app${b.link_peers > 1 ? 's' : ''}` : 'alone']])
         facts.append(el('div', {}, el('dt', { text: k }), el('dd', { text: v })));
@@ -413,6 +413,9 @@
     const secs = $('#jam-sections'); secs.replaceChildren();
     const labels = [...new Set(((S.project && S.project.sections && S.project.sections.sections) || []))];
     for (const l of labels) { const b = el('button', { type: 'button', class: 'pill', text: l }); b.addEventListener('click', () => jamSteer('goto', l)); secs.append(b); }
+    // Only a take with live parts can be loaded into the node (takes rendered before live parts have none).
+    const load = $('#jam-load'); load.disabled = true; load.textContent = 'Checking this take';
+    fetch(`/api/projects/${S.project.id}/live-parts`, { method: 'GET' }).then((r) => { load.disabled = !r.ok; load.textContent = r.ok ? 'Load this song' : 'This take has no live parts yet'; }).catch(() => { load.textContent = 'Load this song'; load.disabled = false; });
     $('#more').close(); $('#jam').showModal(); jamPoll(); clearInterval(jamTimer); jamTimer = setInterval(jamPoll, 500);
   }
 
