@@ -371,7 +371,7 @@
   }
 
   // EMPI's sampler: its sessions, newest first, each with what it kept and why, and clips in context.
-  const GENRE_NAME = { boom_bap: 'Boom-bap', trap: 'Trap', house: 'House', rnb: 'R&B', dnb: 'Drum & bass' };
+  const GENRE_NAME = { boom_bap: 'Boom-bap', lofi: 'Lo-fi', trap: 'Trap', house: 'House', rnb: 'R&B', dnb: 'Drum & bass' };
   let samplerPlayer = null;
   function samplerPlay(src, btn, segments, best) {
     if (samplerPlayer && samplerPlayer.dataset.src === src && !samplerPlayer.paused) { samplerPlayer.pause(); btn.setAttribute('aria-pressed', 'false'); $('#sampler-now').textContent = ''; return; }
