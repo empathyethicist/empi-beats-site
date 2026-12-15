@@ -1,0 +1,152 @@
+// EMPI Studio Engine (AGPL-3.0-or-later). Built from engine/ts by engine/build.mjs; edit the .ts sources.
+// EMPI Studio Engine — the typed wrapper over the wasm core. Shared by the AudioWorklet (where it
+// renders audio) and by tests (where it renders offline), so both run the same code.
+
+                          
+                             
+                              
+                            
+                                                    
+                                                 
+                                  
+                                                                                                                                                      
+                                                                                    
+                                                            
+                                                
+                                                     
+                                                  
+                                           
+                               
+                                                        
+                                                                                                                                                     
+                                                                                                                                          
+                                            
+ 
+
+/** A clip on a lane, in frames at the engine's sample rate. */
+                                                                                                                                        
+/** A tempo change: from bar `atBar` (0-based) to `toBpm` over `overBars` (0 = a step). */
+                                                                            
+
+class EngineCore {
+           x         ;
+           sr        ;
+          e        ;
+          lanes = 0;
+
+  constructor(instance                      , sampleRate        ) {
+    this.x = instance.exports                      ;
+    this.sr = sampleRate;
+    this.e = this.x.ese_new(sampleRate);
+  }
+
+  /** Copy interleaved stereo audio into the engine; returns its buffer id. */
+  addBuffer(interleaved              )         {
+    const frames = interleaved.length >> 1;
+    const id = this.x.ese_add_buffer(this.e, frames);
+    // Views are taken after the allocation: growing wasm memory replaces its ArrayBuffer.
+    new Float32Array(this.x.memory.buffer, this.x.ese_buffer_ptr(this.e, id), frames * 2).set(interleaved);
+    return id;
+  }
+
+  addLane()         { this.lanes += 1; return this.x.ese_add_lane(this.e); }
+  get laneCount()         { return this.lanes; }
+
+  addClip(lane        , c          )       {
+    this.x.ese_add_clip(this.e, lane, c.buf, c.start, c.offset ?? 0, c.len, c.gain ?? 1, c.fadeIn ?? 0, c.fadeOut ?? 0);
+  }
+
+  setLane(lane        , gain        , mute         , solo         )       { this.x.ese_lane(this.e, lane, gain, mute ? 1 : 0, solo ? 1 : 0); }
+
+  tempo(bpm        , ramps             = [])       {
+    const ptr = this.x.ese_scratch_f64(this.e, ramps.length * 3);
+    const f64 = new Float64Array(this.x.memory.buffer, ptr, ramps.length * 3);
+    ramps.forEach((r, i) => { f64[3 * i] = r.atBar; f64[3 * i + 1] = r.toBpm; f64[3 * i + 2] = r.overBars; });
+    this.x.ese_tempo(this.e, bpm, ramps.length);
+  }
+
+  play(on         )       { this.x.ese_transport(this.e, on ? 1 : 0); }
+  seek(frame        )       { this.x.ese_seek(this.e, frame); }
+  get frame()         { return this.x.ese_frame(this.e); }
+  loop(start        , end        )       { this.x.ese_loop(this.e, start, end); }
+
+  /** Swap a lane to a new clip at the next bar (or phrase of `everyBars`); returns the landing frame. */
+  swap(lane        , everyBars        , xfade        , c          )         {
+    return this.x.ese_swap(this.e, lane, everyBars, xfade, c.buf, c.start, c.offset ?? 0, c.len, c.gain ?? 1);
+  }
+
+  trigger(buf        , lane        , semitones = 0, gain = 1, attack = 64, hold = 1e9, release = 256)       {
+    this.x.ese_trigger(this.e, buf, lane, semitones, gain, attack, hold, release);
+  }
+
+  meter(lane        )                                { return { peak: this.x.ese_meter(this.e, lane, 0), rms: this.x.ese_meter(this.e, lane, 1) }; }
+
+  /** Render `n` frames; returns an interleaved stereo view (valid until the next call). */
+  process(n        )               { return new Float32Array(this.x.memory.buffer, this.x.ese_process(this.e, n), n * 2); }
+
+  free()       { this.x.ese_free(this.e); this.e = 0; }
+}
+
+// EMPI Studio Engine — the AudioWorklet processor: the wasm engine on the browser's audio thread.
+// The main thread (engine.ts) sends commands over the port; the processor answers with the
+// position and the lane meters a few times a second. The build concatenates core.ts before this file.
+
+                                 
+                                                                      
+                                                                                                   
+
+              
+                                                    
+                  
+                                                
+                                                                           
+                                                   
+                               
+                                 
+                                              
+                                                                                               
+                                                                                  
+
+const REPORT_EVERY = 8; // blocks (8 × 128 frames ≈ 21 ms at 48 kHz)
+
+class StudioProcessor extends AudioWorkletProcessor {
+          core            ;
+          ids = new Map                (); // main-thread buffer id → engine buffer id
+          blocks = 0;
+
+  constructor(options                                                      ) {
+    super(options);
+    this.core = new EngineCore(new WebAssembly.Instance(options.processorOptions.module, {}), sampleRate);
+    this.port.onmessage = (ev                       ) => this.command(ev.data);
+  }
+
+          command(c         )       {
+    const core = this.core;
+    switch (c.op) {
+      case 'buffer': this.ids.set(c.id, core.addBuffer(c.data)); break;
+      case 'lane': core.addLane(); break;
+      case 'clip': core.addClip(c.lane, { ...c.clip, buf: this.ids.get(c.clip.buf) ?? 0 }); break;
+      case 'mix': core.setLane(c.lane, c.gain, c.mute, c.solo); break;
+      case 'tempo': core.tempo(c.bpm, c.ramps); break;
+      case 'play': core.play(c.on); break;
+      case 'seek': core.seek(c.frame); break;
+      case 'loop': core.loop(c.start, c.end); break;
+      case 'swap': this.port.postMessage({ op: 'swapped', ask: c.ask, at: core.swap(c.lane, c.everyBars, c.xfade, { ...c.clip, buf: this.ids.get(c.clip.buf) ?? 0 }) }); break;
+      case 'trigger': core.trigger(this.ids.get(c.buf) ?? 0, c.lane, c.semitones, c.gain); break;
+    }
+  }
+
+  process(_inputs                  , outputs                  )          {
+    const out = outputs[0]; const l = out[0]; const r = out[1] ?? out[0]; const n = l.length;
+    const s = this.core.process(n);
+    for (let i = 0; i < n; i++) { l[i] = s[2 * i]; r[i] = s[2 * i + 1]; }
+    if (++this.blocks % REPORT_EVERY === 0) {
+      const meters           = [];
+      for (let i = 0; i < this.core.laneCount; i++) { const m = this.core.meter(i); meters.push(m.peak, m.rms); }
+      this.port.postMessage({ op: 'state', frame: this.core.frame, meters });
+    }
+    return true;
+  }
+}
+
+registerProcessor('empi-studio-engine', StudioProcessor);

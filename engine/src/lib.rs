@@ -1,0 +1,122 @@
+//! EMPI Studio Engine — the Studio's audio engine: sample-accurate multitrack on one tempo map,
+//! lanes with gain / mute / solo and meters, a transport with loops, swaps that land on bar lines
+//! with crossfades (nothing early), and sampler voices. Runs as wasm32 inside an AudioWorklet (the
+//! C ABI below; the TypeScript layer in ../ts drives it) and natively for tests.
+//!
+//! Licence: AGPL-3.0-or-later (the Studio is open source).
+
+pub mod engine;
+pub mod tempo;
+
+use engine::{Clip, Engine};
+use tempo::{Ramp, TempoMap};
+
+// ---- C ABI for the AudioWorklet (one engine per worklet; pointers into wasm memory) ----
+
+/// # Safety
+/// `e` must come from `ese_new` and still be live; the worklet is the only caller (one thread).
+#[inline]
+unsafe fn eng<'a>(e: *mut Engine) -> &'a mut Engine { &mut *e }
+
+#[no_mangle]
+pub extern "C" fn ese_new(sample_rate: f64) -> *mut Engine { Box::into_raw(Box::new(Engine::new(sample_rate))) }
+
+/// # Safety
+/// `e` must come from `ese_new` and not have been freed.
+#[no_mangle]
+pub unsafe extern "C" fn ese_free(e: *mut Engine) { if !e.is_null() { drop(Box::from_raw(e)); } }
+
+/// Allocate a stereo buffer of `frames`; returns its id. Fill it through `ese_buffer_ptr`.
+/// # Safety
+/// `e` must be a live engine.
+#[no_mangle]
+pub unsafe extern "C" fn ese_add_buffer(e: *mut Engine, frames: u32) -> u32 { eng(e).add_buffer(frames as usize) as u32 }
+
+/// # Safety
+/// `e` must be a live engine and `buf` a buffer id it returned.
+#[no_mangle]
+pub unsafe extern "C" fn ese_buffer_ptr(e: *mut Engine, buf: u32) -> *mut f32 { eng(e).buffers[buf as usize].data.as_mut_ptr() }
+
+/// # Safety
+/// `e` must be a live engine.
+#[no_mangle]
+pub unsafe extern "C" fn ese_add_lane(e: *mut Engine) -> u32 { eng(e).add_lane() as u32 }
+
+/// # Safety
+/// `e` must be a live engine and `lane` a lane id it returned.
+#[no_mangle]
+pub unsafe extern "C" fn ese_add_clip(e: *mut Engine, lane: u32, buf: u32, start: f64, offset: f64, len: f64, gain: f32, fade_in: f64, fade_out: f64) {
+    eng(e).lanes[lane as usize].clips.push(Clip { buf: buf as usize, start: start as u64, offset: offset as u64, len: len as u64, gain, fade_in: fade_in as u64, fade_out: fade_out as u64 });
+}
+
+/// # Safety
+/// `e` must be a live engine and `lane` valid.
+#[no_mangle]
+pub unsafe extern "C" fn ese_lane(e: *mut Engine, lane: u32, gain: f32, mute: u32, solo: u32) {
+    let l = &mut eng(e).lanes[lane as usize]; l.gain = gain; l.mute = mute != 0; l.solo = solo != 0;
+}
+
+/// Peak (0) or RMS (1) of a lane over the last block.
+/// # Safety
+/// `e` must be a live engine and `lane` valid.
+#[no_mangle]
+pub unsafe extern "C" fn ese_meter(e: *mut Engine, lane: u32, which: u32) -> f32 { let l = &eng(e).lanes[lane as usize]; if which == 0 { l.peak } else { l.rms } }
+
+/// Scratch for `n` f64 values the host fills before a call that reads it (tempo ramps).
+/// # Safety
+/// `e` must be a live engine.
+#[no_mangle]
+pub unsafe extern "C" fn ese_scratch_f64(e: *mut Engine, n: u32) -> *mut f64 { let s = &mut eng(e).scratch; s.clear(); s.resize(n as usize, 0.0); s.as_mut_ptr() }
+
+/// Tempo map: base bpm, then `n` ramps as triples (at_bar, to_bpm, over_bars) already in the scratch.
+/// # Safety
+/// `e` must be a live engine; the scratch must hold `3 * n` values.
+#[no_mangle]
+pub unsafe extern "C" fn ese_tempo(e: *mut Engine, base_bpm: f64, n: u32) {
+    let en = eng(e);
+    let r: Vec<Ramp> = en.scratch.chunks(3).take(n as usize).filter(|c| c.len() == 3).map(|c| Ramp { at_bar: c[0], to_bpm: c[1], over_bars: c[2] }).collect();
+    en.tempo = TempoMap::new(base_bpm, &r);
+}
+
+/// # Safety
+/// `e` must be a live engine.
+#[no_mangle]
+pub unsafe extern "C" fn ese_transport(e: *mut Engine, playing: u32) { eng(e).playing = playing != 0; }
+/// # Safety
+/// `e` must be a live engine.
+#[no_mangle]
+pub unsafe extern "C" fn ese_seek(e: *mut Engine, frame: f64) { eng(e).seek(frame as u64); }
+/// # Safety
+/// `e` must be a live engine.
+#[no_mangle]
+pub unsafe extern "C" fn ese_frame(e: *mut Engine) -> f64 { eng(e).frame as f64 }
+/// Loop between two frames; `end <= start` clears the loop.
+/// # Safety
+/// `e` must be a live engine.
+#[no_mangle]
+pub unsafe extern "C" fn ese_loop(e: *mut Engine, start: f64, end: f64) { eng(e).loop_range = if end > start { Some((start as u64, end as u64)) } else { None }; }
+
+/// Swap a lane to one new clip at the next boundary (every `every_bars` bars), crossfading over
+/// `xfade` frames; returns the frame where it lands.
+/// # Safety
+/// `e` must be a live engine; ids valid.
+#[no_mangle]
+pub unsafe extern "C" fn ese_swap(e: *mut Engine, lane: u32, every_bars: f64, xfade: f64, buf: u32, start: f64, offset: f64, len: f64, gain: f32) -> f64 {
+    let from = eng(e).frame;
+    let c = Clip { buf: buf as usize, start: start as u64, offset: offset as u64, len: len as u64, gain, fade_in: 0, fade_out: 0 };
+    eng(e).swap_at_boundary(lane as usize, from, every_bars, xfade as u64, vec![c]) as f64
+}
+
+/// A sampler voice now: semitones from the buffer's pitch, gain, attack / hold / release in frames.
+/// # Safety
+/// `e` must be a live engine; ids valid.
+#[no_mangle]
+pub unsafe extern "C" fn ese_trigger(e: *mut Engine, buf: u32, lane: u32, semitones: f64, gain: f32, attack: f64, hold: f64, release: f64) {
+    eng(e).trigger(buf as usize, lane as usize, semitones, gain, attack as u64, hold as u64, release as u64);
+}
+
+/// Render `n` frames; returns a pointer to `2 * n` interleaved stereo samples.
+/// # Safety
+/// `e` must be a live engine.
+#[no_mangle]
+pub unsafe extern "C" fn ese_process(e: *mut Engine, n: u32) -> *const f32 { eng(e).process(n as usize); eng(e).out.as_ptr() }

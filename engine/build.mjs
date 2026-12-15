@@ -1,0 +1,28 @@
+// EMPI Studio Engine build: Rust → wasm32, TypeScript → browser JS (Node's own type stripping, so
+// no npm dependency), into static/studio-app/engine/.
+//   node engine/build.mjs [--test]   (--test also runs the Rust and the wasm tests)
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const out = join(here, '..', 'static', 'studio-app', 'engine');
+const run = (cmd, args) => execFileSync(cmd, args, { cwd: here, stdio: 'inherit' });
+
+if (process.argv.includes('--test')) run('cargo', ['test', '--offline', '--quiet']);
+run('cargo', ['build', '--offline', '--release', '--quiet', '--target', 'wasm32-unknown-unknown']);
+mkdirSync(out, { recursive: true });
+copyFileSync(join(here, 'target', 'wasm32-unknown-unknown', 'release', 'empi_studio_engine.wasm'), join(out, 'empi_studio_engine.wasm'));
+
+const strip = (f) => stripTypeScriptTypes(readFileSync(join(here, 'ts', f), 'utf8'), { mode: 'strip' });
+const unmodule = (s) => s.replace(/^export /gm, '').replace(/^import .*$/gm, '');
+const header = '// EMPI Studio Engine (AGPL-3.0-or-later). Built from engine/ts by engine/build.mjs; edit the .ts sources.\n';
+// The worklet is one classic module: the core, then the processor.
+writeFileSync(join(out, 'worklet.js'), header + unmodule(strip('core.ts')) + '\n' + unmodule(strip('worklet.ts')));
+writeFileSync(join(out, 'engine.js'), header + strip('engine.ts').replace(/^import type .*$/gm, ''));
+writeFileSync(join(out, 'core.js'), header + strip('core.ts'));
+console.log(`built → ${out}`);
+
+if (process.argv.includes('--test')) run('node', ['--test', join(here, 'test', 'wasm.test.mjs')]);

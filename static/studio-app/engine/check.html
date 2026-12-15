@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engine check</title>
+<style>:root{--paper:#0a0f1a;--ink:#e8eef4}body{background:var(--paper);color:var(--ink);font:16px system-ui;margin:16px}button{min-height:44px;padding:0 16px}</style>
+</head><body>
+<p>EMPI Studio Engine check: plays a project's lanes through the engine.</p>
+<button id="go" type="button">Play the newest project</button>
+<pre id="out" aria-live="polite"></pre>
+<script type="module">
+import { StudioEngine } from './engine.js';
+const out = document.getElementById('out');
+const log = (s) => { out.textContent += s + '\n'; };
+window.engineCheck = async () => {
+  const ctx = new AudioContext();
+  const eng = await StudioEngine.create(ctx, './');
+  const list = await (await fetch('/api/projects')).json();
+  const id = (list.projects || list)[0].id;
+  const p = await (await fetch(`/api/projects/${id}`)).json();
+  eng.tempo(p.bpm || 120);
+  const t0 = performance.now();
+  for (const lane of p.lanes) {
+    const { id: buf, frames } = await eng.load(`/media/${id}/${lane.file}`);
+    const l = eng.addLane(); eng.addClip(l, { buf, start: 0, len: frames });
+  }
+  log(`${p.title}: ${p.lanes.length} lanes loaded in ${Math.round(performance.now() - t0)} ms at ${ctx.sampleRate} Hz`);
+  await eng.play();
+  await new Promise((r) => setTimeout(r, 1500));
+  const s = eng.state;
+  log(`position ${s.seconds.toFixed(2)} s; peaks ${s.meters.map((m) => m.peak.toFixed(2)).join(' ')}`);
+  return { lanes: p.lanes.length, seconds: s.seconds, peaks: s.meters.map((m) => m.peak), rate: ctx.sampleRate };
+};
+document.getElementById('go').addEventListener('click', () => window.engineCheck());
+</script>
+</body></html>
