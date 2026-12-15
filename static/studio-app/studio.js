@@ -314,6 +314,14 @@
   // heart the better one or say Same, then the next ask comes up. Blind: the order is random, the names show after.
   const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.6 4.5c2.1 0 3.6 1.2 4.4 2.6h2c.8-1.4 2.3-2.6 4.4-2.6 3.6 0 5.7 3.9 4.2 7.3C19.5 16.4 12 21 12 21z"/></svg>';
   let feedTour = null;
+  const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+  // A mini seek slider under the pads: where the stretch starts (a pair keeps 1 and 2 on the same stretch).
+  function seekRow(card) {
+    const input = el('input', { type: 'range', class: 'ask-seek', min: '0', max: '1', step: '1', value: '0', 'aria-label': 'Position', disabled: '' });
+    const time = el('span', { class: 'ask-time', 'aria-hidden': 'true', text: '0:00' });
+    card._seek = input; card._time = time;
+    return el('div', { class: 'ask-seek-row' }, input, time);
+  }
   // A sample the acquisition pipeline could not clear alone: one record, what is missing, and the Founder's call.
   // The same card as the blind pairs (one pad, three answers in the thumb row): Not this, Later, heart Use it.
   function sampleCard(a) {
@@ -331,7 +339,7 @@
       const pad = el('button', { type: 'button', class: 'ask-pad ask-pad-one', 'aria-pressed': 'false', 'aria-label': 'Play the record' }, el('span', { text: 'Play' }));
       pad.addEventListener('click', () => card._tour && card._tour.jump(0));
       card._order = [{ src: a.listen, label: 'the record' }]; card._pads = [pad]; card._now = now;
-      hear = el('div', { class: 'ask-pads ask-pads-one' }, pad);
+      hear = el('div', { class: 'ask-hear' }, el('div', { class: 'ask-pads ask-pads-one' }, pad), seekRow(card));
     } else hear = el('a', { class: 'pill', href: a.url, target: '_blank', rel: 'noopener', text: 'Hear it at the archive' });
     const answers = el('div', { class: 'ask-answers' });
     const next = () => { const n = card.nextElementSibling; setTimeout(() => { if (n) n.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, 1200); };
@@ -391,7 +399,7 @@
     const heart = (i) => { const b = el('button', { type: 'button', class: 'ask-heart', 'aria-label': `${i + 1} is better` }); b.innerHTML = HEART; b.append(el('span', { text: String(i + 1) })); b.addEventListener('click', answer(i === 0 ? 'first' : 'second')); return b; };
     const same = el('button', { type: 'button', class: 'pill ask-same', text: 'Same' }); same.addEventListener('click', answer('same'));
     answers.append(heart(0), same, heart(1));
-    card.append(el('h3', { class: 'ask-title', text: title }), el('div', { class: 'ask-pads' }, ...pads), now, answers, out);
+    card.append(el('h3', { class: 'ask-title', text: title }), el('div', { class: 'ask-pads' }, ...pads), seekRow(card), now, answers, out);
     card._order = order; card._pads = pads; card._now = now;
     return card;
   }
@@ -399,7 +407,10 @@
   function startTour(card) {
     stopTour();
     const players = card._order.map((s) => { const p = new Audio(s.src); p.preload = 'auto'; return p; });
-    let i = 0; let timer = 0; let start = 0; let len = 0; let alive = true;
+    let i = 0; let timer = 0; let start = 0; let len = 0; let alive = true; let dur = 0; let dragging = false;
+    const seek = card._seek; const time = card._time;
+    const show = (t) => { if (!seek) return; seek.value = String(Math.floor(t)); seek.setAttribute('aria-valuetext', `${clock(t)} of ${clock(dur)}`); time.textContent = `${clock(t)} / ${clock(dur)}`; };
+    players.forEach((p, j) => p.addEventListener('timeupdate', () => { if (alive && j === i && !dragging && !p.paused) show(p.currentTime); }));
     const ready = Promise.all(players.map((p) => new Promise((res) => { if (p.readyState >= 1) res(); else p.addEventListener('loadedmetadata', res, { once: true }); })));
     const play = (k) => {
       if (!alive) return;
@@ -407,12 +418,17 @@
       const p = players[k]; p.currentTime = start; p.play().catch(() => {});
       card._pads.forEach((b, j) => b.setAttribute('aria-pressed', String(j === k)));
       card._now.textContent = `Playing ${k + 1}`;
-      clearTimeout(timer); timer = setTimeout(() => play((k + 1) % players.length), len * 1000);
+      clearTimeout(timer); timer = setTimeout(() => play((k + 1) % players.length), Math.max(1, Math.min(len, dur - start)) * 1000);
     };
     ready.then(() => {
       const d = Math.min(...players.map((p) => p.duration || 8));
       // one record (a sample to approve) plays on from 30 % in; a pair alternates the same 8 s
-      start = d > 20 ? Math.round(d * 0.3) : 0; len = players.length === 1 ? d - start : d > 20 ? 8 : d;
+      start = d > 20 ? Math.round(d * 0.3) : 0; len = players.length === 1 ? d : d > 20 ? 8 : d; dur = d;
+      if (seek) {
+        seek.max = String(Math.floor(d)); seek.removeAttribute('disabled'); show(start);
+        seek.oninput = () => { dragging = true; show(Number(seek.value)); };
+        seek.onchange = () => { dragging = false; start = Math.min(Number(seek.value), Math.max(0, d - 1)); play(i); };
+      }
       play(0);
     });
     feedTour = { card, jump: (k) => ready.then(() => play(k)), stop: () => { alive = false; clearTimeout(timer); players.forEach((p) => p.pause()); card._pads.forEach((b) => b.setAttribute('aria-pressed', 'false')); card._now.textContent = ''; } };
