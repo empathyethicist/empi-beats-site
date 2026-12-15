@@ -162,3 +162,15 @@ pub unsafe extern "C" fn ese_strip_meter(e: *mut Engine, at: i32, which: u32) ->
     if at == engine::MASTER && which == 1 { return en.master_peak; }
     en.strip(at).map(|s| s.reduction_db()).unwrap_or(0.0)
 }
+
+/// Turn per-lane taps on or off.
+/// # Safety
+/// `e` must be a live engine.
+#[no_mangle]
+pub unsafe extern "C" fn ese_taps(e: *mut Engine, on: u32) { eng(e).taps = if on != 0 { Some(Vec::new()) } else { None }; }
+
+/// A lane's tap for the last block (2 × frames interleaved), or null when taps are off.
+/// # Safety
+/// `e` must be a live engine and `lane` valid.
+#[no_mangle]
+pub unsafe extern "C" fn ese_tap_ptr(e: *mut Engine, lane: u32) -> *const f32 { eng(e).taps.as_ref().and_then(|t| t.get(lane as usize)).map(|v| v.as_ptr()).unwrap_or(core::ptr::null()) }

@@ -67,6 +67,9 @@ pub struct Engine {
     reverb: Reverb,
     delay: Delay,
     pub master_peak: f32,
+    /// Per-lane taps (each lane after its strip, interleaved stereo, this block) when enabled: the
+    /// ear's masking check and offline lane files.
+    pub taps: Option<Vec<Vec<f32>>>,
 }
 
 /// Strip addresses: a lane index, or one of these.
@@ -81,7 +84,7 @@ impl Engine {
     pub fn new(sr: f64) -> Self {
         Engine { sr, buffers: Vec::new(), lanes: Vec::new(), tempo: TempoMap::new(120.0, &[]), frame: 0, playing: false,
             loop_range: None, swaps: Vec::new(), fading: Vec::new(), voices: Vec::new(), out: vec![0.0; 2 * 128], scratch: Vec::new(), input: Vec::new(), input_lane: None,
-            master: Strip::new(sr as f32), fx: [Strip::new(sr as f32), Strip::new(sr as f32)], reverb: Reverb::new(sr as f32), delay: Delay::new(sr as f32), master_peak: 0.0 }
+            master: Strip::new(sr as f32), fx: [Strip::new(sr as f32), Strip::new(sr as f32)], reverb: Reverb::new(sr as f32), delay: Delay::new(sr as f32), master_peak: 0.0, taps: None }
     }
 
     pub fn add_buffer(&mut self, frames: usize) -> usize { self.buffers.push(Buffer { data: vec![0.0; frames * 2], frames }); self.buffers.len() - 1 }
@@ -133,6 +136,7 @@ impl Engine {
         let any_solo = self.lanes.iter().any(|l| l.solo);
         let nl = self.lanes.len();
         let mut peak = vec![0.0f32; nl]; let mut sq = vec![0.0f32; nl]; let mut mpeak = 0.0f32;
+        if let Some(t) = self.taps.as_mut() { t.resize(nl, Vec::new()); for v in t.iter_mut() { v.clear(); v.resize(2 * n, 0.0); } }
         // The delay follows the tempo map: its time in beats at the current tempo.
         let bpm = self.tempo.bpm_at_beat(self.tempo.beat_at_sec(self.frame as f64 / self.sr));
         self.delay.frames = (self.fx[1].p[mix::DELAY_BEATS] as f64 * 60.0 / bpm * self.sr) as f32;
@@ -181,6 +185,7 @@ impl Engine {
                 let key = lane.strip.duck_key().and_then(|kl| self.lanes.get(kl)).map(|kl| kl.strip.key.env).unwrap_or(0.0);
                 let (l, r, rv, dl) = self.lanes[li].strip.run(l * trim, r * trim, key);
                 let m = l.abs().max(r.abs()); if m > peak[li] { peak[li] = m; } sq[li] += 0.5 * (l * l + r * r);
+                if let Some(t) = self.taps.as_mut() { t[li][2 * k] = l; t[li][2 * k + 1] = r; }
                 if audible { ol += l; or += r; srv += rv; sdl += dl; }
             }
             let (rl, rr) = self.reverb.run(srv, srv);
@@ -297,6 +302,20 @@ mod tests {
         assert!(out[101..599].iter().all(|v| v.abs() < 1e-6), "silence until the echo");
         let echo = (598..603).map(|i| out[i]).fold(0.0f32, f32::max);
         assert!(echo > 0.9, "the echo one beat (500 frames) after the hit");
+    }
+
+    #[test]
+    fn taps_carry_each_lane_after_its_strip() {
+        let mut e = Engine::new(48000.0);
+        let b = e.add_buffer(20000); for v in e.buffers[b].data.iter_mut() { *v = 1.0; }
+        let a = e.add_lane(); let c = e.add_lane();
+        for l in [a, c] { e.lanes[l].clips.push(Clip { buf: b, start: 0, len: 20000, gain: 1.0, offset: 0, fade_in: 0, fade_out: 0 }); }
+        e.set_param(c as i32, mix::GAIN_DB, -6.0); e.lanes[c].mute = true; e.taps = Some(Vec::new()); e.playing = true;
+        e.process(10000); e.process(64);
+        let t = e.taps.as_ref().unwrap();
+        assert!((t[a][0] - 1.0).abs() < 1e-4);
+        assert!((t[c][0] - crate::dsp::db(-6.0)).abs() < 1e-3, "post-fader, and tapped even when muted");
+        assert!((e.out[0] - 1.0).abs() < 1e-4, "the muted lane stays out of the mix");
     }
 
     #[test]

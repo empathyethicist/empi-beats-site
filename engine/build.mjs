@@ -23,6 +23,8 @@ const header = '// EMPI Studio Engine (AGPL-3.0-or-later). Built from engine/ts 
 writeFileSync(join(out, 'worklet.js'), header + unmodule(strip('core.ts')) + '\n' + unmodule(strip('worklet.ts')));
 writeFileSync(join(out, 'engine.js'), header + strip('engine.ts').replace(/^import type .*$/gm, '').replace("from './mixspec.ts'", "from './mixspec.js'"));
 writeFileSync(join(out, 'mixspec.js'), header + strip('mixspec.ts'));
+const esm = (f) => header + strip(f).replace(/^import type .*$/gm, '').replace(/from '\.\/(\w+)\.ts'/g, "from './$1.js'");
+writeFileSync(join(out, 'offline.js'), esm('offline.ts'));
 writeFileSync(join(out, 'core.js'), header + strip('core.ts'));
 writeFileSync(join(out, 'supercollider.js'), header + strip('supercollider.ts').replace(/^import type .*$/gm, ''));
 console.log(`built → ${out}`);

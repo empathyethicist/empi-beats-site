@@ -54,3 +54,15 @@ test('mix settings by name reach the strip: the master clipper holds its ceiling
   assert.equal(PARAM.duckKey, 18);
   assert.throws(() => toParams({ loudness: 3 }, () => 0), /no mix setting loudness/);
 });
+
+test('offline: the same engine mixes a song with a spec, with taps and a tail', async () => {
+  const { mixOffline } = await import(join(out, 'offline.js'));
+  const lanes = [{ name: 'kick', data: tone(4800, 0.5) }, { name: 'bass', data: tone(4800, 0.5) }];
+  const spec = { schema: 'empi_mix_v1', lanes: { bass: { gainDb: -6 } }, master: { clip: true, clipDb: -1 } };
+  const a = mixOffline(module, 48000, lanes, spec, { taps: true, tailSeconds: 0.1 });
+  const b = mixOffline(module, 48000, lanes, spec, { taps: true, tailSeconds: 0.1 });
+  assert.equal(a.frames, 4800 + 4800);
+  assert.ok(Math.abs(a.taps.bass[2 * 4000] - 0.5 * Math.pow(10, -6 / 20)) < 1e-3);
+  assert.ok(Math.max(...a.mix) <= Math.pow(10, -1 / 20) + 1e-4, 'the master clipper holds');
+  assert.deepEqual(a.mix, b.mix, 'deterministic');
+});

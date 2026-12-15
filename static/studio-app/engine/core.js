@@ -27,6 +27,8 @@
                                                  
                                                                     
                                                                 
+                                        
+                                               
  
 
 /** A clip on a lane, in frames at the engine's sample rate. */
@@ -51,7 +53,8 @@ export class EngineCore {
     const frames = interleaved.length >> 1;
     const id = this.x.ese_add_buffer(this.e, frames);
     // Views are taken after the allocation: growing wasm memory replaces its ArrayBuffer.
-    new Float32Array(this.x.memory.buffer, this.x.ese_buffer_ptr(this.e, id), frames * 2).set(interleaved);
+    const ptr = this.x.ese_buffer_ptr(this.e, id);
+    new Float32Array(this.x.memory.buffer, ptr, frames * 2).set(interleaved);
     return id;
   }
 
@@ -92,7 +95,8 @@ export class EngineCore {
 
   /** Stage `n` frames of live input (left, right) for the next `process`. */
   input(left              , right              , n        )       {
-    const v = new Float32Array(this.x.memory.buffer, this.x.ese_input_ptr(this.e, n), n * 2);
+    const ptr = this.x.ese_input_ptr(this.e, n); // may grow memory: take the buffer after it
+    const v = new Float32Array(this.x.memory.buffer, ptr, n * 2);
     for (let i = 0; i < n; i++) { v[2 * i] = left[i] ?? 0; v[2 * i + 1] = right[i] ?? 0; }
   }
 
@@ -102,11 +106,20 @@ export class EngineCore {
   reduction(at        )         { return this.x.ese_strip_meter(this.e, at, 0); }
   get masterPeak()         { return this.x.ese_strip_meter(this.e, -1, 1); }
 
+  /** Per-lane taps (each lane after its strip) for every block from now on. */
+  taps(on         )       { this.x.ese_taps(this.e, on ? 1 : 0); }
+  /** A lane's tap for the last block of `n` frames (interleaved view, valid until the next call). */
+  tap(lane        , n        )               { const ptr = this.x.ese_tap_ptr(this.e, lane); return new Float32Array(this.x.memory.buffer, ptr, n * 2); }
+
   frameOfBar(bar        )         { return this.x.ese_frame_of_bar(this.e, bar); }
   nextBar(every = 1)         { return this.x.ese_next_bar(this.e, every); }
 
   /** Render `n` frames; returns an interleaved stereo view (valid until the next call). */
-  process(n        )               { return new Float32Array(this.x.memory.buffer, this.x.ese_process(this.e, n), n * 2); }
+  process(n        )               {
+    // Processing may grow wasm memory (new taps, a bigger block): take the buffer after the call.
+    const ptr = this.x.ese_process(this.e, n);
+    return new Float32Array(this.x.memory.buffer, ptr, n * 2);
+  }
 
   free()       { this.x.ese_free(this.e); this.e = 0; }
 }
