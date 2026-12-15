@@ -15,6 +15,7 @@ def package(app, catalog, target):
                              re.fullmatch(r'p\d{8}-\d{3}', t['id']) for t in tracks):
         raise ValueError('Expected the public Music index')
     target.mkdir(parents=True)
+    shutil.copyfile(app.parent / 'sw.js', target.parent / 'sw.js')
     for sub in ['engine', 'img', 'vendor', 'waves']:
         (target / sub).mkdir()
     for name in ['base.css', 'tokens.css', 'studio.css', 'studio.js', 'sw.js', 'player.js', 'install.js',

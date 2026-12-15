@@ -44,6 +44,19 @@ test('Installation requires a tap, is offered once and never replaces a running 
   assert.ok(button.hidden && help.hidden);
 });
 
+test('The archive leaves Studio caches and both streaming paths alone', async () => {
+  const handlers = {}, deleted = [];
+  vm.runInNewContext(source('../sw.js'),{URL, caches:{delete:async k=>deleted.push(k)},
+    self:{location:{origin:'https://empibeats.com'},clients:{claim(){}},addEventListener:(k,v)=>{handlers[k]=v;}}});
+  let waiting;
+  handlers.activate({waitUntil:(p)=>{waiting=p;}});
+  await waiting;
+  assert.deepEqual(deleted,['empibeats-v1-shell','empibeats-v1-assets']);
+  for (const path of ['/studio/','/audio/x.mp3','/api/asks','/media/stem.m4a']) {
+    handlers.fetch({request:new Request('https://empibeats.com'+path),respondWith(){assert.fail(path);}});
+  }
+});
+
 test('The private manifest keeps credentials and all installation icons are real files', () => {
   assert.match(source('index.html'),/<link rel="manifest" [^>]*crossorigin="use-credentials"/);
   const manifest=JSON.parse(source('manifest.webmanifest'));
