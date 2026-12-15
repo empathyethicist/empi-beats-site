@@ -416,6 +416,27 @@
     });
     me.addEventListener('ended', () => { btn.setAttribute('aria-pressed', 'false'); if (samplerPlayer === me) $('#sampler-now').textContent = ''; });
   }
+  // The Founder's word on a session or flip: what to keep, what to leave alone, what to aim for (sampler_notes.js).
+  function samplerNote(x) {
+    const form = el('form', { class: 'sampler-note' });
+    const id = `note-${x.id}`;
+    const input = el('input', { id, name: 'text', autocomplete: 'off', placeholder: x.kind === 'flip' ? 'e.g. chop it, less like the record' : 'e.g. keep the second one, no SP, darker' });
+    const send = el('button', { type: 'submit', class: 'pill', text: 'Tell EMPI' });
+    const reply = el('p', { class: 'form-state', 'aria-live': 'polite' });
+    const choices = el('div', { class: 'pick' });
+    const post = async (text) => {
+      choices.replaceChildren(); reply.textContent = 'Sending…';
+      try {
+        const r = await api('/api/sampler-note', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ session: x.id, text }) });
+        reply.textContent = r.reply; input.value = '';
+        for (const o of r.options || []) { const b = el('button', { type: 'button', class: 'pill', text: o.label }); b.addEventListener('click', () => post(o.text)); choices.append(b); }
+      } catch (e) { reply.textContent = `Not sent (${e.message}).`; }
+    };
+    form.addEventListener('submit', (e) => { e.preventDefault(); if (input.value.trim()) post(input.value.trim()); });
+    form.append(el('label', { for: id, class: 'sr-only', text: 'Tell EMPI about this' }), input, send);
+    return el('div', {}, form, reply, choices);
+  }
+
   async function loadSampler() {
     const list = $('#sampler-list'); list.replaceChildren();
     let sessions = [];
@@ -437,7 +458,7 @@
       btn(flipped ? 'The record' : 'Before', x.clips.before);
       if (x.clips.after) btn(flipped ? 'The flip' : r.decision === 'keep' ? 'After' : 'EMPI’s pick', x.clips.after);
       if (x.clips.tour) btn('What EMPI tried', x.clips.tour.clip, x.clips.tour.segments);
-      li.firstChild.append(row); list.append(li);
+      li.firstChild.append(row, samplerNote(x)); list.append(li);
     }
   }
 
