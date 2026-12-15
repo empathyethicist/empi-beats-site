@@ -314,7 +314,42 @@
   // heart the better one or say Same, then the next ask comes up. Blind: the order is random, the names show after.
   const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.6 4.5c2.1 0 3.6 1.2 4.4 2.6h2c.8-1.4 2.3-2.6 4.4-2.6 3.6 0 5.7 3.9 4.2 7.3C19.5 16.4 12 21 12 21z"/></svg>';
   let feedTour = null;
+  // A sample the acquisition pipeline could not clear alone: one record, what is missing, and the Founder's call.
+  // The same card as the blind pairs (one pad, three answers in the thumb row): Not this, Later, heart Use it.
+  function sampleCard(a) {
+    const title = `Use this record? ${a.title}`;
+    const card = el('section', { class: 'ask-card', 'aria-label': title });
+    const who = (a.people || []).map((p) => `${p.name}${p.died ? ` (died ${p.died})` : ''}`).join(', ');
+    const facts = el('p', { class: 'ask-facts', text: [a.label, a.published ? `published ${a.published}` : null, who || null].filter(Boolean).join('. ') });
+    const why = el('p', { class: 'ask-why', text: `EMPI could not clear it alone: ${(a.missing || []).join('; ')}.` });
+    const now = el('p', { class: 'ask-now', 'aria-live': 'polite', text: '' });
+    const out = el('p', { class: 'form-state ask-out', 'aria-live': 'polite' });
+    let hear;
+    if (a.listen) {
+      const pad = el('button', { type: 'button', class: 'ask-pad ask-pad-one', 'aria-pressed': 'false', 'aria-label': 'Play the record' }, el('span', { text: 'Play' }));
+      pad.addEventListener('click', () => card._tour && card._tour.jump(0));
+      card._order = [{ src: a.listen, label: 'the record' }]; card._pads = [pad]; card._now = now;
+      hear = el('div', { class: 'ask-pads ask-pads-one' }, pad);
+    } else hear = el('a', { class: 'pill', href: a.url, target: '_blank', rel: 'noopener', text: 'Hear it at the archive' });
+    const answers = el('div', { class: 'ask-answers' });
+    const next = () => { const n = card.nextElementSibling; setTimeout(() => { if (n) n.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, 1200); };
+    const decide = (decision) => async () => {
+      answers.querySelectorAll('button').forEach((x) => { x.disabled = true; });
+      try {
+        await api('/api/sample-decision', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: a.source, source_id: a.source_id, decision }) });
+        out.textContent = decision === 'approve' ? 'Approved. EMPI fetches it on its next dig.' : 'Left out. EMPI will not use it.';
+        card.dataset.done = ''; askDone(a); next();
+      } catch (e) { out.textContent = `Not saved (${e.message}).`; answers.querySelectorAll('button').forEach((x) => { x.disabled = false; }); }
+    };
+    const no = el('button', { type: 'button', class: 'ask-heart ask-no', 'aria-label': 'Not this one' }); no.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>'; no.append(el('span', { text: 'Not this' })); no.addEventListener('click', decide('reject'));
+    const later = el('button', { type: 'button', class: 'pill ask-same', text: 'Later' }); later.addEventListener('click', () => { out.textContent = 'Still waiting for you.'; next(); });
+    const yes = el('button', { type: 'button', class: 'ask-heart', 'aria-label': 'Use it' }); yes.innerHTML = HEART; yes.append(el('span', { text: 'Use it' })); yes.addEventListener('click', decide('approve'));
+    answers.append(no, later, yes);
+    card.append(el('h3', { class: 'ask-title', text: title }), facts, hear, why, now, answers, out);
+    return card;
+  }
   function askCard(a) {
+    if (a.kind === 'sample_approval') return sampleCard(a);
     // The kinds EMPI asks about, as two sides plus how to send the answer.
     let title; let sides; let send;
     if (a.kind === 'blind_pair') {
@@ -345,10 +380,9 @@
         const r = await send(order, choice);
         const kept = r && r.adopted && r.adopted.kept ? ' EMPI keeps that for the next takes.' : '';
         out.textContent = `${choice === 'same' ? 'Same.' : `You chose ${choice === 'first' ? 1 : 2}.`} 1 was ${order[0].label}, 2 was ${order[1].label}.${kept}`;
-        card.dataset.done = '';
+        card.dataset.done = ''; askDone(a);
         const next = card.nextElementSibling;
         setTimeout(() => { if (next) next.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, 1400);
-        askCountDown();
       } catch (e) { out.textContent = `Not saved (${e.message}).`; answers.querySelectorAll('button').forEach((x) => { x.disabled = false; }); }
     };
     const heart = (i) => { const b = el('button', { type: 'button', class: 'ask-heart', 'aria-label': `${i + 1} is better` }); b.innerHTML = HEART; b.append(el('span', { text: String(i + 1) })); b.addEventListener('click', answer(i === 0 ? 'first' : 'second')); return b; };
@@ -370,25 +404,44 @@
       const p = players[k]; p.currentTime = start; p.play().catch(() => {});
       card._pads.forEach((b, j) => b.setAttribute('aria-pressed', String(j === k)));
       card._now.textContent = `Playing ${k + 1}`;
-      clearTimeout(timer); timer = setTimeout(() => play(1 - k), len * 1000);
+      clearTimeout(timer); timer = setTimeout(() => play((k + 1) % players.length), len * 1000);
     };
     ready.then(() => {
       const d = Math.min(...players.map((p) => p.duration || 8));
-      start = d > 20 ? Math.round(d * 0.3) : 0; len = d > 20 ? 8 : d;
+      // one record (a sample to approve) plays on from 30 % in; a pair alternates the same 8 s
+      start = d > 20 ? Math.round(d * 0.3) : 0; len = players.length === 1 ? d - start : d > 20 ? 8 : d;
       play(0);
     });
     feedTour = { card, jump: (k) => ready.then(() => play(k)), stop: () => { alive = false; clearTimeout(timer); players.forEach((p) => p.pause()); card._pads.forEach((b) => b.setAttribute('aria-pressed', 'false')); card._now.textContent = ''; } };
     card._tour = feedTour;
   }
   function stopTour() { if (feedTour) feedTour.stop(); feedTour = null; }
-  function askCountDown() { const c = $('#ask-count'); const n = Math.max(0, Number(c.textContent) - 1); c.textContent = String(n); asking = n; mood(); if (!n) c.setAttribute('data-zero', ''); }
+  // Two kinds of asks share the feed: blind taste (pairs) and samples to approve; the filter shows one kind or both.
+  const askGroup = (a) => (a.kind === 'sample_approval' ? 'samples' : 'taste');
+  let askItems = []; let askFilter = 'all';
+  try { askFilter = localStorage.getItem('empi-ask-filter') || 'all'; } catch (_) { /* no storage */ }
+  function askCounts() {
+    const open = askItems.filter((a) => !a._done);
+    const n = { all: open.length, taste: open.filter((a) => askGroup(a) === 'taste').length, samples: open.filter((a) => askGroup(a) === 'samples').length };
+    document.querySelectorAll('[data-ask-n]').forEach((x) => { x.textContent = String(n[x.dataset.askN]); });
+    asking = n.all; mood(); const c = $('#ask-count'); c.textContent = String(n.all); if (n.all) c.removeAttribute('data-zero'); else c.setAttribute('data-zero', '');
+  }
+  function askDone(a) { a._done = true; askCounts(); }
+  document.querySelectorAll('[data-ask-filter]').forEach((b) => b.addEventListener('click', () => {
+    askFilter = b.dataset.askFilter; try { localStorage.setItem('empi-ask-filter', askFilter); } catch (_) { /* no storage */ }
+    stopTour(); renderAsks();
+  }));
   let feedSeen = null;
   async function loadAsks() {
-    const feed = $('#ask-feed'); feed.replaceChildren();
-    try {
-      const { asks = [] } = await api('/api/asks');
-      const n = asks.length; asking = n; mood(); const c = $('#ask-count'); c.textContent = String(n); if (n) c.removeAttribute('data-zero'); else c.setAttribute('data-zero', '');
-      if (!n) { feed.append(el('section', { class: 'ask-card' }, el('p', { class: 'ask-title', text: 'Nothing waiting. EMPI will ask when it is unsure.' }))); return; }
+    try { askItems = (await api('/api/asks')).asks || []; askCounts(); renderAsks(); }
+    catch (e) { $('#ask-feed').replaceChildren(el('section', { class: 'ask-card' }, el('p', { class: 'ask-title', text: `Could not load what EMPI is asking (${e.message}).` }))); }
+  }
+  function renderAsks() {
+    const feed = $('#ask-feed'); feed.replaceChildren(); feed.scrollTop = 0;
+    document.querySelectorAll('[data-ask-filter]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.askFilter === askFilter)));
+    {
+      const asks = askItems.filter((a) => !a._done && (askFilter === 'all' || askGroup(a) === askFilter)); const n = asks.length;
+      if (!n) { feed.append(el('section', { class: 'ask-card' }, el('p', { class: 'ask-title', text: askFilter === 'samples' ? 'No samples waiting for you.' : 'Nothing waiting. EMPI will ask when it is unsure.' }))); return; }
       for (const a of asks) feed.append(askCard(a));
       feed.append(el('section', { class: 'ask-card' }, el('p', { class: 'ask-title', text: 'That’s everything EMPI was unsure about.' })));
       if (feedSeen) feedSeen.disconnect();
@@ -397,7 +450,7 @@
         else if (!e.isIntersecting && feedTour && feedTour.card === e.target) stopTour();
       }, { root: feed, threshold: [0, 0.6] });
       feed.querySelectorAll('.ask-card').forEach((x) => feedSeen.observe(x));
-    } catch (e) { feed.append(el('section', { class: 'ask-card' }, el('p', { class: 'ask-title', text: `Could not load what EMPI is asking (${e.message}).` }))); }
+    }
   }
 
   // EMPI's sampler: its sessions, newest first, each with what it kept and why, and clips in context.

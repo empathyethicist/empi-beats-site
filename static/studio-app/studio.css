@@ -263,7 +263,13 @@ a.pill { display: inline-flex; align-items: center; text-decoration: none; }
 
 /* EMPI asks as a feed: full screen, one ask per swipe; the card in view plays 1 then 2 on its own. */
 .sheet.feed { width: 100%; max-width: none; height: 100dvh; max-height: none; margin: 0; border-radius: 0; border: 0; padding: var(--space-sm) var(--space-md) 0; }
-.sheet.feed[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.sheet.feed[open] { display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
+.ask-filter { display: flex; flex-wrap: wrap; gap: var(--space-xs); padding-bottom: var(--space-xs); }
+.ask-filter .pill { min-height: 44px; }
+.ask-filter .pill[aria-pressed="true"] { border-color: var(--color-accent); background: var(--color-paper-3); color: var(--color-accent); }
+.ask-facts, .ask-why { max-width: 34ch; margin: 0; color: var(--color-muted); }
+.ask-pads-one { grid-template-columns: minmax(0, 1fr); width: min(200px, 100%); }
+.ask-no svg { width: 44px; height: 44px; fill: none; stroke: var(--color-ink); stroke-width: 1.6; }
 .ask-feed { overflow-y: auto; overflow-x: clip; scroll-snap-type: y mandatory; overscroll-behavior: contain; }
 .ask-card { scroll-snap-align: start; scroll-snap-stop: always; min-height: 100%; display: grid; align-content: center; justify-items: center; gap: var(--space-md); padding: var(--space-lg) 0 calc(var(--space-lg) + env(safe-area-inset-bottom)); text-align: center; }
 .ask-title { font-size: var(--text-xl); max-width: 22ch; overflow-wrap: break-word; min-width: 0; }
