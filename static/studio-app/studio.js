@@ -322,6 +322,7 @@
     const who = (a.people || []).map((p) => `${p.name}${p.died ? ` (died ${p.died})` : ''}`).join(', ');
     const facts = el('p', { class: 'ask-facts', text: [a.label, a.published ? `published ${a.published}` : null, who || null].filter(Boolean).join('. ') });
     const why = el('p', { class: 'ask-why', text: `EMPI could not clear it alone: ${(a.missing || []).join('; ')}.` });
+    const pick = (a.why || []).length ? el('p', { class: 'ask-pick', text: `Why EMPI likes it: ${a.why.join('; ').toLowerCase()}.` }) : null;
     const now = el('p', { class: 'ask-now', 'aria-live': 'polite', text: '' });
     const out = el('p', { class: 'form-state ask-out', 'aria-live': 'polite' });
     let hear;
@@ -345,7 +346,7 @@
     const later = el('button', { type: 'button', class: 'pill ask-same', text: 'Later' }); later.addEventListener('click', () => { out.textContent = 'Still waiting for you.'; next(); });
     const yes = el('button', { type: 'button', class: 'ask-heart', 'aria-label': 'Use it' }); yes.innerHTML = HEART; yes.append(el('span', { text: 'Use it' })); yes.addEventListener('click', decide('approve'));
     answers.append(no, later, yes);
-    card.append(el('h3', { class: 'ask-title', text: title }), facts, hear, why, now, answers, out);
+    card.append(...[el('h3', { class: 'ask-title', text: title }), facts, hear, pick, why, now, answers, out].filter(Boolean));
     return card;
   }
   function askCard(a) {
@@ -431,9 +432,28 @@
     askFilter = b.dataset.askFilter; try { localStorage.setItem('empi-ask-filter', askFilter); } catch (_) { /* no storage */ }
     stopTour(); renderAsks();
   }));
+  // The sample guidelines as a listening checklist: the same questions EMPI measures, and how often its ranking
+  // has matched the Founder's answers (GET /api/sample-guidelines).
+  let guidelines = null;
+  function howWePick() {
+    const card = el('section', { class: 'ask-card ask-guide', 'aria-label': 'How we pick samples' });
+    card.append(el('h3', { class: 'ask-title', text: 'How we pick samples' }), el('p', { class: 'ask-facts', text: 'Listen for these. EMPI measures the same things.' }));
+    const list = el('ol', { class: 'ask-guide-list' });
+    for (const c of (guidelines && guidelines.criteria) || []) list.append(el('li', { text: c.ask }));
+    card.append(list);
+    const l = guidelines && guidelines.learned;
+    const n = l && l.labels ? l.labels.use + l.labels.not : 0;
+    card.append(el('p', { class: 'ask-facts', text: !n ? 'Each Use it or Not this teaches EMPI your ear.'
+      : l.agreement == null ? `${n} answers so far. EMPI needs both kinds before it can compare.` : `EMPI’s ranking matches your answers ${Math.round(l.agreement * 100)}% of the time (${n} answers).` }));
+    return card;
+  }
   let feedSeen = null;
   async function loadAsks() {
-    try { askItems = (await api('/api/asks')).asks || []; askCounts(); renderAsks(); }
+    try {
+      askItems = (await api('/api/asks')).asks || [];
+      try { guidelines = await api('/api/sample-guidelines'); } catch (_) { guidelines = null; }
+      askCounts(); renderAsks();
+    }
     catch (e) { $('#ask-feed').replaceChildren(el('section', { class: 'ask-card' }, el('p', { class: 'ask-title', text: `Could not load what EMPI is asking (${e.message}).` }))); }
   }
   function renderAsks() {
@@ -441,6 +461,7 @@
     document.querySelectorAll('[data-ask-filter]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.askFilter === askFilter)));
     {
       const asks = askItems.filter((a) => !a._done && (askFilter === 'all' || askGroup(a) === askFilter)); const n = asks.length;
+      if (askFilter === 'samples' && guidelines) feed.append(howWePick());
       if (!n) { feed.append(el('section', { class: 'ask-card' }, el('p', { class: 'ask-title', text: askFilter === 'samples' ? 'No samples waiting for you.' : 'Nothing waiting. EMPI will ask when it is unsure.' }))); return; }
       for (const a of asks) feed.append(askCard(a));
       feed.append(el('section', { class: 'ask-card' }, el('p', { class: 'ask-title', text: 'That’s everything EMPI was unsure about.' })));

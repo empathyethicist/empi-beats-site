@@ -268,6 +268,8 @@ a.pill { display: inline-flex; align-items: center; text-decoration: none; }
 .ask-filter .pill { min-height: 44px; }
 .ask-filter .pill[aria-pressed="true"] { border-color: var(--color-accent); background: var(--color-paper-3); color: var(--color-accent); }
 .ask-facts, .ask-why { max-width: 34ch; margin: 0; color: var(--color-muted); }
+.ask-pick { max-width: 34ch; margin: 0; color: var(--color-ink-2); }
+.ask-guide-list { max-width: 34ch; margin: 0; padding-left: 1.4em; text-align: left; display: grid; gap: var(--space-xs); color: var(--color-ink); }
 .ask-pads-one { grid-template-columns: minmax(0, 1fr); width: min(200px, 100%); }
 .ask-no svg { width: 44px; height: 44px; fill: none; stroke: var(--color-ink); stroke-width: 1.6; }
 .ask-feed { overflow-y: auto; overflow-x: clip; scroll-snap-type: y mandatory; overscroll-behavior: contain; }
