@@ -9,11 +9,19 @@ export const PARAM = {
   compThresholdDb: 10, compRatio: 11, compAttackMs: 12, compReleaseMs: 13, compMakeupDb: 14, driveDb: 15,
   sendReverb: 16, sendDelay: 17, duckKey: 18, duckDb: 19, duckReleaseMs: 20, clip: 21, clipDb: 22,
   reverbSize: 23, reverbDamp: 24, delayBeats: 25, delayFeedback: 26, delayToneHz: 27, mid2Db: 28, mid2Hz: 29, mid2Q: 30,
+  midKey: 31, mid2Key: 32, dynReleaseMs: 33,
 }         ;
 
                                            
 /** One strip's settings; `duckKey` names the lane it ducks under, `clip` turns the clipper on. */
-                                                                                                                                  
+                                                                                                              
+                                                                                           
+                                                                                                    
+                                                                 
+                                                                                                                 
+  
+/** Fields a strip may carry that the stereo engine does not render. */
+export const RESERVED = ['position', 'binaural'];
 
                           
                         
@@ -30,9 +38,10 @@ export const MASTER = -1, REVERB = -2, DELAY = -3;
 export function toParams(s       , laneIndex                                      )                     {
   const out                     = [];
   for (const [k, v] of Object.entries(s)) {
+    if (RESERVED.includes(k)) continue;
     if (!(k in PARAM)) throw new Error(`no mix setting ${k}`);
     const id = PARAM[k             ];
-    if (k === 'duckKey') { const i = v == null ? -1 : laneIndex(String(v)); if (i === undefined) throw new Error(`no lane ${v} to duck under`); out.push([id, i]); }
+    if (k === 'duckKey' || k === 'midKey' || k === 'mid2Key') { const i = v == null ? -1 : laneIndex(String(v)); if (i === undefined) throw new Error(`no lane ${v} to duck under`); out.push([id, i]); }
     else if (k === 'clip') out.push([id, v ? 1 : 0]);
     else if (typeof v === 'number' && Number.isFinite(v)) out.push([id, v]);
     else throw new Error(`${k} must be a number`);

@@ -53,6 +53,7 @@ test('mix settings by name reach the strip: the master clipper holds its ceiling
   assert.ok(Math.max(...s) <= Math.pow(10, -6 / 20) + 1e-4);
   assert.equal(PARAM.duckKey, 18);
   assert.throws(() => toParams({ loudness: 3 }, () => 0), /no mix setting loudness/);
+  assert.deepEqual(toParams({ position: { azimuth: 30, elevation: 0, distance: 1 }, binaural: 'near', mid2Key: 'lead' }, (n) => (n === 'lead' ? 6 : undefined)), [[PARAM.mid2Key, 6]], 'immersive fields ride along; keys resolve');
 });
 
 test('offline: the same engine mixes a song with a spec, with taps and a tail', async () => {

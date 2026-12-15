@@ -182,8 +182,10 @@ impl Engine {
                 }
                 if self.input_lane == Some(li) && 2 * k + 1 < self.input.len() { l += self.input[2 * k]; r += self.input[2 * k + 1]; }
                 let trim = lane.gain;
-                let key = lane.strip.duck_key().and_then(|kl| self.lanes.get(kl)).map(|kl| kl.strip.key.env).unwrap_or(0.0);
-                let (l, r, rv, dl) = self.lanes[li].strip.run(l * trim, r * trim, key);
+                let level = |k: Option<usize>| k.and_then(|kl| self.lanes.get(kl)).map(|kl| kl.strip.key.env).unwrap_or(0.0);
+                let key = level(lane.strip.duck_key());
+                let mk = lane.strip.mid_keys(); let mid_keys = [level(mk[0]), level(mk[1])];
+                let (l, r, rv, dl) = self.lanes[li].strip.run_keyed(l * trim, r * trim, key, mid_keys);
                 let m = l.abs().max(r.abs()); if m > peak[li] { peak[li] = m; } sq[li] += 0.5 * (l * l + r * r);
                 if let Some(t) = self.taps.as_mut() { t[li][2 * k] = l; t[li][2 * k + 1] = r; }
                 if audible { ol += l; or += r; srv += rv; sdl += dl; }
@@ -316,6 +318,25 @@ mod tests {
         assert!((t[a][0] - 1.0).abs() < 1e-4);
         assert!((t[c][0] - crate::dsp::db(-6.0)).abs() < 1e-3, "post-fader, and tapped even when muted");
         assert!((e.out[0] - 1.0).abs() < 1e-4, "the muted lane stays out of the mix");
+    }
+
+    #[test]
+    fn a_dynamic_eq_band_cuts_only_while_its_key_plays() {
+        let sr = 48000.0; let mut e = Engine::new(sr);
+        let n = 96000; let tone = e.add_buffer(n);
+        for i in 0..n { let v = (2.0 * core::f32::consts::PI * 1000.0 * i as f32 / sr as f32).sin() * 0.5; e.buffers[tone].data[2 * i] = v; e.buffers[tone].data[2 * i + 1] = v; }
+        let click = e.add_buffer(n); for i in 0..n / 2 { e.buffers[click].data[2 * i] = 0.5; e.buffers[click].data[2 * i + 1] = 0.5; } // key plays the first second only
+        let chords = e.add_lane(); let lead = e.add_lane();
+        e.lanes[chords].clips.push(Clip { buf: tone, start: 0, len: n as u64, gain: 1.0, offset: 0, fade_in: 0, fade_out: 0 });
+        e.lanes[lead].clips.push(Clip { buf: click, start: 0, len: n as u64, gain: 1.0, offset: 0, fade_in: 0, fade_out: 0 });
+        e.set_param(chords as i32, mix::MID_HZ, 1000.0); e.set_param(chords as i32, mix::MID_Q, 1.0); e.set_param(chords as i32, mix::MID_DB, -12.0);
+        e.set_param(chords as i32, mix::MID_KEY, lead as f32);
+        e.taps = Some(Vec::new()); e.playing = true;
+        let mut peak_on = 0.0f32; let mut peak_off = 0.0f32;
+        for b in 0..(n / 128) { e.process(128); let t = &e.taps.as_ref().unwrap()[chords]; let m = t.iter().fold(0.0f32, |a, v| a.max(v.abs()));
+            if (200..300).contains(&b) { peak_on = peak_on.max(m); } if (600..700).contains(&b) { peak_off = peak_off.max(m); } }
+        assert!(peak_on < 0.5 * crate::dsp::db(-9.0), "cut while the lead plays ({peak_on})");
+        assert!(peak_off > 0.5 * crate::dsp::db(-1.0), "flat when the lead is silent ({peak_off})");
     }
 
     #[test]
