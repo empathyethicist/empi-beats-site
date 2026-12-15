@@ -463,6 +463,9 @@
     const n = l && l.labels ? l.labels.use + l.labels.not : 0;
     card.append(el('p', { class: 'ask-facts', text: !n ? 'Each Use it or Not this teaches EMPI your ear.'
       : l.agreement == null ? `${n} answers so far. EMPI needs both kinds before it can compare.` : `EMPI’s ranking matches your answers ${Math.round(l.agreement * 100)}% of the time (${n} answers).` }));
+    // EMPI digs when it wants to: its last choice and why, in its own words (appetite.py).
+    const ap = guidelines && guidelines.appetite;
+    if (ap) card.append(el('p', { class: 'ask-pick', text: `${ap.want ? 'EMPI is digging' : 'EMPI is not digging right now'}: ${ap.reasons[0]}.` }));
     return card;
   }
   let feedSeen = null;
