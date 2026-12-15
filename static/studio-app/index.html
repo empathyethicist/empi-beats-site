@@ -80,6 +80,12 @@
 <dialog id="jam" class="sheet" aria-labelledby="jam-h">
   <div class="sheet-head"><h2 id="jam-h">Jam with EMPI</h2><button class="pill" type="button" data-close>Close</button></div>
   <p class="form-state" id="jam-state" aria-live="polite">Connecting to EMPI’s performance node.</p>
+  <form class="jam-pair" id="jam-pair" hidden>
+    <label for="jam-code">Pairing code</label>
+    <p class="form-state">On EMPI’s machine, run <code>empi-node pair</code> and paste the code it prints.</p>
+    <input id="jam-code" name="code" autocomplete="off" spellcheck="false" required>
+    <button class="btn-primary" type="submit">Pair</button>
+  </form>
   <div class="more-list" id="jam-power">
     <button class="btn-primary" type="button" id="jam-start" hidden>Start EMPI</button>
     <label class="jam-mic" id="jam-mic-label" hidden><input type="checkbox" id="jam-mic"> Use my mic (for voice cues; never recorded)</label>

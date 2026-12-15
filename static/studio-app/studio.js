@@ -405,13 +405,16 @@
       if (b) { $('#jam-parts').setAttribute('aria-pressed', String(!!b.parts)); for (const x of $('#jam-roles').querySelectorAll('button')) x.setAttribute('aria-pressed', String(x.dataset.role === b.role)); }
       const list = $('#jam-intents'); list.replaceChildren();
       for (const i of (j.intents || []).slice(-4).reverse()) list.append(el('li', { class: 'change' }, el('div', { class: 'bubble' }, el('p', { text: intentText(i) }))));
-      $('#jam-start').hidden = true; $('#jam-mic-label').hidden = true;
+      $('#jam-start').hidden = true; $('#jam-mic-label').hidden = true; $('#jam-pair').hidden = true;
     } catch (e) {
       // Not playing: ask the node's agent; offer one tap to start EMPI.
       if (Date.now() < jamErrorUntil) return;
       try {
-        const n = await api('/api/node');
-        $('#jam-state').textContent = n.running ? 'EMPI is starting. A moment.' : 'EMPI is not playing.';
+        const n = await (await fetch('/api/node')).json();
+        $('#jam-pair').hidden = n.paired !== false;
+        if (n.paired === false) { $('#jam-state').textContent = 'Pair EMPI’s machine once, and the Studio can start it and jam with it.'; $('#jam-start').hidden = true; $('#jam-mic-label').hidden = true; return; }
+        if (n.error) throw new Error(n.error);
+        $('#jam-state').textContent = n.running ? 'EMPI is starting. A moment.' : `${n.name || 'EMPI'} is not playing.`;
         $('#jam-start').hidden = n.running; $('#jam-mic-label').hidden = n.running;
       } catch (e2) { $('#jam-state').textContent = e2.message; $('#jam-start').hidden = true; $('#jam-mic-label').hidden = true; }
     }
@@ -450,6 +453,13 @@
     try { await api('/api/node', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'start', mic: $('#jam-mic').checked }) }); jamErrorUntil = 0; jamPoll(); }
     catch (err) { jamErrorUntil = Date.now() + 6000; $('#jam-state').textContent = `EMPI did not start (${err.message}).`; }
     finally { b.disabled = false; }
+  });
+  $('#jam-pair').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const r = await api('/api/node/pair', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: $('#jam-code').value.trim() }) });
+      $('#jam-code').value = ''; $('#jam-pair').hidden = true; $('#jam-state').textContent = `Paired with ${r.name || 'EMPI'}.`; jamErrorUntil = Date.now() + 2000;
+    } catch (err) { $('#jam-state').textContent = `Not paired (${err.message}).`; jamErrorUntil = Date.now() + 6000; }
   });
   $('#jam-stop').addEventListener('click', async () => {
     try { await api('/api/node', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'stop' }) }); $('#jam-state').textContent = 'EMPI stopped.'; jamErrorUntil = Date.now() + 3000; }
