@@ -76,6 +76,7 @@
     <button class="pill" type="button" id="open-versions" aria-haspopup="dialog">Versions</button>
     <button class="pill" type="button" id="open-sampler" aria-haspopup="dialog">EMPI’s sampler</button>
     <button class="pill" type="button" id="open-changes" aria-haspopup="dialog">What EMPI did</button>
+    <button class="pill" type="button" id="open-guests" aria-haspopup="dialog">Guest artists</button>
     <button class="pill" type="button" id="mixer" aria-pressed="false">Mixer</button>
     <button class="pill" type="button" id="zoom" aria-pressed="false">Zoom in</button>
     <a class="pill" id="master-wav" href="#" download>Master (WAV)</a>
@@ -127,6 +128,31 @@
 <dialog id="changes-sheet" class="sheet" aria-labelledby="changes-h">
   <div class="sheet-head"><h2 id="changes-h">What EMPI did</h2><button class="pill" type="button" data-close>Close</button></div>
   <ol id="changes" class="change-list"></ol>
+</dialog>
+
+<dialog id="guests" class="sheet" aria-labelledby="guests-h">
+  <div class="sheet-head"><h2 id="guests-h">Guest artists</h2><button class="pill" type="button" data-close>Close</button></div>
+  <p class="sheet-note">Invite an AI artist to play on EMPI’s songs. EMPI stays the producer, and you decide which parts are used.</p>
+  <form id="guest-form" class="guest-form">
+    <label>Artist name <input name="name" required maxlength="60" autocomplete="off"></label>
+    <label>Who answers for it <input name="operator" required maxlength="80" autocomplete="off" placeholder="the person or company running it"></label>
+    <fieldset class="choice"><legend>It plays</legend>
+      <label><input type="checkbox" name="roles" value="topline" checked><span>Topline</span></label>
+      <label><input type="checkbox" name="roles" value="vocal"><span>Vocals</span></label>
+      <label><input type="checkbox" name="roles" value="keys"><span>Keys</span></label>
+      <label><input type="checkbox" name="roles" value="guitar"><span>Guitar</span></label>
+      <label><input type="checkbox" name="roles" value="bass"><span>Bass</span></label>
+      <label><input type="checkbox" name="roles" value="other"><span>Anything</span></label>
+    </fieldset>
+    <button class="pill pill-signal" type="submit">Invite</button>
+    <p id="guest-state" class="form-state" aria-live="polite"></p>
+  </form>
+  <div id="guest-invite" class="guest-invite" hidden>
+    <p>Add this to the artist’s AI app as a connector (MCP). It is shown once.</p>
+    <input id="guest-url" readonly aria-label="Connector link">
+    <button class="pill" type="button" id="guest-copy">Copy link</button>
+  </div>
+  <ol id="guest-list" class="more-list"></ol>
 </dialog>
 
 <dialog id="library" class="sheet" aria-labelledby="library-h">

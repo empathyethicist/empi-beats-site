@@ -359,11 +359,36 @@
     card.append(...[el('h3', { class: 'ask-title', text: title }), facts, hear, pick, why, now, answers, out].filter(Boolean));
     return card;
   }
+  // A guest artist's notes part: no audio yet (EMPI voices it once it is used), so a plain call.
+  function guestNotesCard(a) {
+    const title = `${a.guest.name}’s ${a.role} for ${a.project_title}`;
+    const card = el('section', { class: 'ask-card', 'aria-label': title });
+    const out = el('p', { class: 'form-state ask-out', 'aria-live': 'polite' }); const answers = el('div', { class: 'ask-answers' });
+    const decide = (decision) => async () => {
+      answers.querySelectorAll('button').forEach((x) => { x.disabled = true; });
+      try { await api('/api/guest-decision', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project: a.project, part: a.part, decision }) });
+        out.textContent = decision === 'use' ? 'Used. EMPI voices it in the next render.' : 'Left out.'; card.dataset.done = ''; askDone(a); }
+      catch (e) { out.textContent = `Not saved (${e.message}).`; answers.querySelectorAll('button').forEach((x) => { x.disabled = false; }); }
+    };
+    const no = el('button', { type: 'button', class: 'ask-heart ask-no', 'aria-label': 'Not this part' }); no.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>'; no.append(el('span', { text: 'Not this' })); no.addEventListener('click', decide('not_this'));
+    const later = el('button', { type: 'button', class: 'pill ask-same', text: 'Later' }); later.addEventListener('click', () => { out.textContent = 'Still waiting for you.'; });
+    const yes = el('button', { type: 'button', class: 'ask-heart', 'aria-label': 'Use it' }); yes.innerHTML = HEART; yes.append(el('span', { text: 'Use it' })); yes.addEventListener('click', decide('use'));
+    answers.append(no, later, yes);
+    card.append(el('h3', { class: 'ask-title', text: title }), el('p', { class: 'ask-facts', text: `${a.notes} note${a.notes === 1 ? '' : 's'} from bar ${a.start_bar}. From ${a.guest.name}, answered for by ${a.guest.operator}.` }), answers, out);
+    return card;
+  }
   function askCard(a) {
     if (a.kind === 'sample_approval') return sampleCard(a);
+    if (a.kind === 'guest_part' && !a.b) return guestNotesCard(a);
     // The kinds EMPI asks about, as two sides plus how to send the answer.
     let title; let sides; let send;
-    if (a.kind === 'blind_pair') {
+    if (a.kind === 'guest_part') {
+      // Blind: the mix with and without the guest's part, from where it starts. Hearting "with" uses it.
+      title = `${a.project_title}: with or without a guest ${a.role}?`;
+      sides = [{ id: 'without', src: a.a, label: 'without the part' }, { id: 'with', src: a.b, label: `with ${a.guest.name}’s ${a.role}` }];
+      send = (o, choice) => api('/api/guest-decision', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ project: a.project, part: a.part, decision: choice !== 'same' && o[choice === 'first' ? 0 : 1].id === 'with' ? 'use' : 'not_this' }) });
+    } else if (a.kind === 'blind_pair') {
       title = `${GENRE_NAME[a.genre] || a.genre}: the last version or the new one?`;
       sides = [{ id: 'before', src: a.a, label: 'the last version' }, { id: 'new', src: a.b, label: 'the new version' }];
       send = (o, choice) => api('/api/verdict', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ review: a.review, genre: a.genre, first: o[0].id, second: o[1].id, choice }) });
@@ -661,6 +686,33 @@
   $('#open-sampler').addEventListener('click', () => { $('#more').close(); loadSampler(); $('#sampler').showModal(); });
   $('#sampler').addEventListener('close', () => { if (samplerPlayer) samplerPlayer.pause(); });
   $('#open-versions').addEventListener('click', () => { $('#more').close(); loadVersions(); $('#versions').showModal(); });
+  // Guest artists: invite an AI artist (an MCP connector link, shown once), see who plays, revoke.
+  async function loadGuests() {
+    const list = $('#guest-list'); list.replaceChildren();
+    try {
+      const { guests = [] } = await api('/api/guests');
+      for (const g of guests) {
+        const li = el('li', {}, el('span', { text: `${g.name} (${g.roles.join(', ')}), answered for by ${g.operator}${g.status === 'revoked' ? ': removed' : ''}` }));
+        if (g.status !== 'revoked') {
+          const b = el('button', { class: 'pill', type: 'button', text: 'Remove' });
+          b.addEventListener('click', async () => { b.disabled = true; try { await api(`/api/guests/${g.id}/revoke`, { method: 'POST' }); loadGuests(); } catch (e) { b.disabled = false; } });
+          li.append(b);
+        }
+        list.append(li);
+      }
+    } catch (e) { list.append(el('li', { text: `Could not load guests (${e.message}).` })); }
+  }
+  $('#open-guests').addEventListener('click', () => { $('#more').close(); $('#guest-invite').hidden = true; loadGuests(); $('#guests').showModal(); });
+  $('#guest-form').addEventListener('submit', async (e) => {
+    e.preventDefault(); const f = new FormData(e.target); const st = $('#guest-state');
+    try {
+      const r = await api('/api/guests', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: f.get('name'), operator: f.get('operator'), roles: f.getAll('roles') }) });
+      $('#guest-url').value = r.connector_url; $('#guest-invite').hidden = false; st.textContent = `${r.guest.name} is invited.`; st.removeAttribute('data-error');
+      e.target.reset(); loadGuests();
+    } catch (err) { st.textContent = `Not invited (${err.message}).`; st.setAttribute('data-error', ''); }
+  });
+  $('#guest-copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#guest-url').value); $('#guest-copy').textContent = 'Copied'; } catch (_) { $('#guest-url').select(); } });
   for (const id of ['#mixer', '#zoom']) $(id).addEventListener('click', () => $('#more').close());
   $('#open-asks').addEventListener('click', () => { stop(); loadAsks(); $('#asks').showModal(); });
   $('#asks').addEventListener('close', () => { stopTour(); if (feedSeen) feedSeen.disconnect(); });
