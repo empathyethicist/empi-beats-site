@@ -66,6 +66,7 @@
 <dialog id="more" class="sheet" aria-labelledby="more-h">
   <div class="sheet-head"><h2 id="more-h">More</h2><button class="pill" type="button" data-close>Close</button></div>
   <div class="more-list">
+    <button class="pill" type="button" id="open-versions" aria-haspopup="dialog">Versions</button>
     <button class="pill" type="button" id="open-changes" aria-haspopup="dialog">What EMPI did</button>
     <button class="pill" type="button" id="mixer" aria-pressed="false">Mixer</button>
     <button class="pill" type="button" id="zoom" aria-pressed="false">Zoom in</button>
@@ -73,6 +74,11 @@
     <a class="pill" id="daw" href="#" download>Open in your DAW</a>
     <a class="pill" id="ddex" href="#" download>Release data (DDEX)</a>
   </div>
+</dialog>
+
+<dialog id="versions" class="sheet" aria-labelledby="versions-h">
+  <div class="sheet-head"><h2 id="versions-h">Versions</h2><button class="pill" type="button" data-close>Close</button></div>
+  <ol id="version-list" class="more-list"></ol>
 </dialog>
 
 <dialog id="changes-sheet" class="sheet" aria-labelledby="changes-h">
