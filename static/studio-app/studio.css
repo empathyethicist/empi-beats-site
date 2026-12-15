@@ -306,3 +306,7 @@ a.pill { display: inline-flex; align-items: center; text-decoration: none; }
 .sampler-note input:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .sheet-note { margin: 0 0 var(--space-md); color: var(--color-muted); }
 .guest-form input:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.guest-invite .row { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.guest-qr { width: 168px; padding: 12px; border-radius: 12px; background: #ffffff; }
+.guest-qr:empty { display: none; }
+.guest-qr svg { display: block; width: 100%; height: auto; }

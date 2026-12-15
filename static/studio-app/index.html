@@ -148,9 +148,10 @@
     <p id="guest-state" class="form-state" aria-live="polite"></p>
   </form>
   <div id="guest-invite" class="guest-invite" hidden>
-    <p>Add this to the artist’s AI app as a connector (MCP). It is shown once.</p>
+    <p>Send this to whoever runs the artist. Opened in a browser, it shows them how to add EMPI Studio to their AI app. It is shown once.</p>
     <input id="guest-url" readonly aria-label="Connector link">
-    <button class="pill" type="button" id="guest-copy">Copy link</button>
+    <div class="row"><button class="pill pill-signal" type="button" id="guest-share">Share</button> <button class="pill" type="button" id="guest-copy">Copy link</button> <a class="pill" id="guest-page" target="_blank" rel="noopener">Open the invite page</a></div>
+    <div id="guest-qr" class="guest-qr" role="img" aria-label="QR code of the invite link"></div>
   </div>
   <ol id="guest-list" class="more-list"></ol>
 </dialog>
@@ -190,6 +191,7 @@
   </form>
 </dialog>
 
+<script src="vendor/qrcode.js" defer></script>
 <script src="studio.js" defer></script>
 </body>
 </html>

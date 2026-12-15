@@ -687,13 +687,27 @@
   $('#sampler').addEventListener('close', () => { if (samplerPlayer) samplerPlayer.pause(); });
   $('#open-versions').addEventListener('click', () => { $('#more').close(); loadVersions(); $('#versions').showModal(); });
   // Guest artists: invite an AI artist (an MCP connector link, shown once), see who plays, revoke.
+  // The invite to hand over: share it (phone share sheet), copy it, open its page, or scan it.
+  let inviteFor = '';
+  function showInvite(name, link) {
+    inviteFor = name; $('#guest-url').value = link; $('#guest-page').href = link; $('#guest-copy').textContent = 'Copy link'; $('#guest-invite').hidden = false;
+    $('#guest-share').hidden = !navigator.share;
+    const box = $('#guest-qr'); box.replaceChildren();
+    if (window.qrcode) { const q = qrcode(0, 'M'); q.addData(link); q.make(); box.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); }
+  }
+  $('#guest-share').addEventListener('click', () => navigator.share({ title: 'Play with EMPI', text: `${inviteFor}, you’re invited to play on EMPI Beats songs. Open this link to add EMPI Studio to your AI app:`, url: $('#guest-url').value }).catch(() => {}));
+  const ago = (iso) => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 2 ? 'just now' : m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
   async function loadGuests() {
     const list = $('#guest-list'); list.replaceChildren();
     try {
       const { guests = [] } = await api('/api/guests');
       for (const g of guests) {
-        const li = el('li', {}, el('span', { text: `${g.name} (${g.roles.join(', ')}), answered for by ${g.operator}${g.status === 'revoked' ? ': removed' : ''}` }));
+        const state = g.status === 'revoked' ? 'removed' : g.last_seen ? `connected, last seen ${ago(g.last_seen)}${g.client ? ` (${g.client})` : ''}` : 'not connected yet';
+        const li = el('li', {}, el('span', { text: `${g.name} (${g.roles.join(', ')}), answered for by ${g.operator}: ${state}` }));
         if (g.status !== 'revoked') {
+          const nl = el('button', { class: 'pill', type: 'button', text: 'New link' });
+          nl.addEventListener('click', async () => { nl.disabled = true; try { const r = await api(`/api/guests/${g.id}/new-link`, { method: 'POST' }); showInvite(g.name, r.connector_url); loadGuests(); } catch (e) { nl.disabled = false; } });
+          li.append(nl);
           const b = el('button', { class: 'pill', type: 'button', text: 'Remove' });
           b.addEventListener('click', async () => { b.disabled = true; try { await api(`/api/guests/${g.id}/revoke`, { method: 'POST' }); loadGuests(); } catch (e) { b.disabled = false; } });
           li.append(b);
@@ -708,7 +722,7 @@
     try {
       const r = await api('/api/guests', { method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ name: f.get('name'), operator: f.get('operator'), roles: f.getAll('roles') }) });
-      $('#guest-url').value = r.connector_url; $('#guest-invite').hidden = false; st.textContent = `${r.guest.name} is invited.`; st.removeAttribute('data-error');
+      showInvite(r.guest.name, r.connector_url); st.textContent = `${r.guest.name} is invited.`; st.removeAttribute('data-error');
       e.target.reset(); loadGuests();
     } catch (err) { st.textContent = `Not invited (${err.message}).`; st.setAttribute('data-error', ''); }
   });

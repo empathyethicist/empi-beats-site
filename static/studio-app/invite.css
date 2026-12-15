@@ -1,0 +1,17 @@
+:root { --paper: #0a0f1a; --paper-2: #121a2a; --rule: #2a3550; --ink: #f0fafc; --muted: #82d0dc; --accent: #d49050; --accent-ink: #1a0f0a; --focus: #f0cc90; --font: system-ui, -apple-system, "Segoe UI", sans-serif; }
+html, body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.5 var(--font); overflow-x: clip; }
+main { max-width: 36rem; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { font-size: 1.6rem; line-height: 1.25; margin: 0 0 12px; overflow-wrap: break-word; }
+h2 { font-size: 1.1rem; margin: 28px 0 8px; }
+p, details { margin: 0 0 12px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+button, .btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--rule); background: var(--paper-2); color: var(--ink); font: inherit; text-decoration: none; cursor: pointer; }
+#copy { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button:focus-visible, .btn:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+input { box-sizing: border-box; width: 100%; min-height: 44px; margin: 8px 0 12px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper-2); color: var(--ink); font: 0.85rem var(--font); }
+#qr { width: 184px; margin: 8px 0 16px; padding: 12px; border-radius: 12px; background: #ffffff; }
+#qr:empty { display: none; }
+#qr svg { display: block; width: 100%; height: auto; }
+summary { display: list-item; padding: 10px 0; cursor: pointer; font-weight: 600; }
+pre { overflow-x: auto; padding: 12px; border-radius: 8px; background: var(--paper-2); font-size: 0.85rem; }
+.note { color: var(--muted); }
