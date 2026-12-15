@@ -392,16 +392,20 @@
     try { ({ sessions = [] } = await api('/api/sampler')); } catch (e) { list.append(el('li', { class: 'empty', text: `Not loaded (${e.message}).` })); return; }
     if (!sessions.length) { list.append(el('li', { class: 'empty', text: 'No sampler sessions yet.' })); return; }
     for (const x of sessions) {
-      const r = x.result; const k = r.kept;
-      const head = `${GENRE_NAME[x.genre] || x.genre} ${x.voice}`;
-      const line = r.decision === 'keep' ? `Kept: ${k.said}.` : r.decision === 'ask' ? `Asks you: ${k.said}.` : 'Let go: nothing it made beat the kit sound.';
+      const r = x.result; const k = r.kept; const flipped = x.kind === 'flip';
+      const STYLE = { loop: 'a loop', chop: 'chop and rearrange', stabs: 'stabs', break: 'a break, re-cut' };
+      const head = flipped ? `${GENRE_NAME[x.genre] || x.genre} flip: ${STYLE[x.style] || x.style}` : `${GENRE_NAME[x.genre] || x.genre} ${x.voice}`;
+      const line = flipped ? `${k.said.charAt(0).toUpperCase()}${k.said.slice(1)}.` : r.decision === 'keep' ? `Kept: ${k.said}.` : r.decision === 'ask' ? `Asks you: ${k.said}.` : 'Let go: nothing it made beat the kit sound.';
+      const detail = flipped
+        ? `From EMPI's own records: ${r.why}. Rhythm ${Math.round(x.source_match * 100)}% like the record, harmony ${Math.round((x.harmony_kept ?? 0) * 100)}% kept.`
+        : `Why: ${r.why}. Tried ${x.tried} sounds from ${x.sources.length} source${x.sources.length > 1 ? 's' : ''}; wanted ${x.want.join(', ') || 'the kit'}.`;
       const li = el('li', { class: 'change' }, el('div', { class: 'bubble' },
         el('h3', { class: 'jam-h', text: head }), el('p', { text: line }),
-        el('p', { class: 'form-state', text: `Why: ${r.why}. Tried ${x.tried} sounds from ${x.sources.length} source${x.sources.length > 1 ? 's' : ''}; wanted ${x.want.join(', ') || 'the kit'}.` })));
+        el('p', { class: 'form-state', text: detail })));
       const row = el('div', { class: 'pick' });
       const btn = (label, src, segs) => { const b = el('button', { type: 'button', class: 'pill', 'aria-pressed': 'false', text: label }); b.addEventListener('click', () => samplerPlay(src, b, segs, x.best)); row.append(b); };
-      btn('Before', x.clips.before);
-      if (x.clips.after) btn(r.decision === 'keep' ? 'After' : 'EMPI’s pick', x.clips.after);
+      btn(flipped ? 'The record' : 'Before', x.clips.before);
+      if (x.clips.after) btn(flipped ? 'The flip' : r.decision === 'keep' ? 'After' : 'EMPI’s pick', x.clips.after);
       if (x.clips.tour) btn('What EMPI tried', x.clips.tour.clip, x.clips.tour.segments);
       li.firstChild.append(row); list.append(li);
     }
