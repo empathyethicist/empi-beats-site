@@ -15,3 +15,4 @@ input { box-sizing: border-box; width: 100%; min-height: 44px; margin: 8px 0 12p
 summary { display: list-item; padding: 10px 0; cursor: pointer; font-weight: 600; }
 pre { overflow-x: auto; padding: 12px; border-radius: 8px; background: var(--paper-2); font-size: 0.85rem; }
 .note { color: var(--muted); }
+.big #copy { min-height: 56px; padding: 0 28px; font-size: 1.1rem; font-weight: 600; }
