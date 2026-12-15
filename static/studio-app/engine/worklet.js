@@ -2,39 +2,39 @@
 // EMPI Studio Engine — the typed wrapper over the wasm core. Shared by the AudioWorklet (where it
 // renders audio) and by tests (where it renders offline), so both run the same code.
 
-                          
-                             
-                              
-                            
-                                                    
-                                                 
-                                  
-                                                                                                                                                      
-                                                                                    
-                                                            
-                                                
-                                                     
-                                                  
-                                           
-                               
-                                                        
-                                                                                                                                                     
-                                                                                                                                          
-                                            
-                                                            
-                                                              
-                                                   
-                                                 
-                                                                    
-                                                                
-                                        
-                                               
- 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 /** A clip on a lane, in frames at the engine's sample rate. */
-                                                                                                                                        
+
 /** A tempo change: from bar `atBar` (0-based) to `toBpm` over `overBars` (0 = a step). */
-                                                                            
+
 
 class EngineCore {
            x         ;
@@ -124,30 +124,128 @@ class EngineCore {
   free()       { this.x.ese_free(this.e); this.e = 0; }
 }
 
+// Bounded pages for long projects. The Rust clock advances only when
+// every audible track is ready for the entire audio quantum.
+const PAGE_FRAMES = 128 * 1024;
+
+
+
+class ProjectPages {
+          lanes           = [];
+          generation = 0;
+          end = 0;
+          first = -1;
+          next = -1;
+          pages = new Map                    ();
+          pending = new Set        ();
+          left = new Float32Array(128);
+          right = new Float32Array(128);
+          port             ;
+          stalled = false;
+
+  constructor(port             ) { this.port = port; }
+  listen(core            , lanes          , generation        , end        )       {
+    // Unroute old inputs before they can repeat the last block.
+    for (const lane of this.lanes) core.inputLane(16+lane,-1);
+    this.generation = generation;
+    this.lanes = lanes;
+    this.end = end;
+    this.first = this.next = -1;
+    this.pending.clear();
+    for (const key of this.pages.keys()) if (!lanes.includes(key % 16)) this.pages.delete(key);
+    for (const lane of lanes) core.inputLane(16+lane,lane);
+  }
+  receive(c                          )       {
+    const key = c.page*16+c.lane;
+    if (c.generation !== this.generation || !this.pending.delete(key)) return;
+    this.pages.set(key,{ left:c.left, right:c.right });
+  }
+          plan(frame        , loopStart        , loopEnd        ) {
+    const page = Math.floor(frame/PAGE_FRAMES);
+    const boundary = Math.min(this.end,loopEnd || this.end,(page+1)*PAGE_FRAMES);
+    const ahead = boundary-frame < PAGE_FRAMES/2 ?
+      (loopEnd && boundary === loopEnd ? Math.floor(loopStart/PAGE_FRAMES) : boundary < this.end ? page+1 : -1) : -1;
+    if (this.first === page && this.next === ahead) return;
+    this.first = page;
+    this.next = ahead;
+    for (const set of [this.pages, this.pending]) for (const key of set.keys()) {
+      const p = Math.floor(key/16);
+      if (p !== page && p !== ahead) set.delete(key);
+    }
+    for (const p of [page,ahead]) {
+      if (p < 0 || p*PAGE_FRAMES >= this.end) continue;
+      for (const lane of this.lanes) {
+        const k = p*16+lane;
+        if (this.pages.has(k) || this.pending.has(k)) continue;
+        this.pending.add(k);
+        this.port.postMessage({ op:'request', generation:this.generation, lane, page:p });
+      }
+    }
+  }
+          ready(ok         )          {
+    if (this.stalled === ok) {
+      this.stalled = !ok;
+      this.port.postMessage({ op:'waiting', waiting:!ok, generation:this.generation });
+    }
+    return ok;
+  }
+  stage(core            , n        , playing         , loopStart        , loopEnd        )          {
+    const frame = core.frame;
+    if (n > this.left.length) {
+      this.left = new Float32Array(n);
+      this.right = new Float32Array(n);
+    }
+    if (playing) this.plan(frame,loopStart,loopEnd);
+    for (const lane of this.lanes) {
+      let t = frame, i = 0;
+      while (playing && i < n && t < this.end) {
+        const page = Math.floor(t/PAGE_FRAMES);
+        const data = this.pages.get(page*16+lane);
+        if (!data) return this.ready(false);
+        const start = t-page*PAGE_FRAMES;
+        const count = Math.min(n-i,PAGE_FRAMES-start,this.end-t,loopEnd ? loopEnd-t : n);
+        if (count < 1) return this.ready(false);
+        for (let j=0;j<count;j++) {
+          this.left[i+j] = data.left[start+j] || 0;
+          this.right[i+j] = data.right[start+j] || 0;
+        }
+        t += count;
+        i += count;
+        if (loopEnd && t >= loopEnd) t = loopStart;
+      }
+      if (i < n) { this.left.fill(0,i,n); this.right.fill(0,i,n); }
+      core.input(16+lane,this.left,this.right,n);
+    }
+    return this.ready(true);
+  }
+}
+
 // EMPI Studio Engine — the AudioWorklet processor: the wasm engine on the browser's audio thread.
 // The main thread (engine.ts) sends commands over the port; the processor answers with the
 // position and the lane meters a few times a second. The build concatenates core.ts before this file.
 
-                                 
-                                  
-                                                                      
-                                                                                                   
 
-              
-                                                    
-                  
-                                                
-                                                                           
-                                                   
-                               
-                                 
-                                              
-                                                                                               
-                                                                                 
-                                               
-                                                         
-                                                             
-                                                    
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 const SILENT = new Float32Array(0);
 const REPORT_EVERY = 8; // blocks (8 × 128 frames ≈ 21 ms at 48 kHz)
@@ -157,6 +255,9 @@ class StudioProcessor extends AudioWorkletProcessor {
           ids = new Map                (); // main-thread buffer id → engine buffer id
           blocks = 0;
           playing = false;
+          pages               ;
+          loopStart = 0;
+          loopEnd = 0;
 
   constructor(options                                                      ) {
     super(options);
@@ -167,6 +268,11 @@ class StudioProcessor extends AudioWorkletProcessor {
           command(c         )       {
     const core = this.core;
     switch (c.op) {
+      case 'listen':
+        if (!this.pages) this.pages = new ProjectPages(this.port);
+        this.pages.listen(core,c.lanes,c.generation,c.end);
+        break;
+      case 'page': this.pages?.receive(c); break;
       case 'buffer': this.ids.set(c.id, core.addBuffer(c.data)); break;
       case 'lane': core.addLane(); break;
       case 'clip': core.addClip(c.lane, { ...c.clip, buf: this.ids.get(c.clip.buf) ?? 0 }); break;
@@ -174,7 +280,7 @@ class StudioProcessor extends AudioWorkletProcessor {
       case 'tempo': core.tempo(c.bpm, c.ramps); break;
       case 'play': core.play(c.on); this.playing = c.on; break;
       case 'seek': core.seek(c.frame); break;
-      case 'loop': core.loop(c.start, c.end); break;
+      case 'loop': this.loopStart = c.start; this.loopEnd = c.end; core.loop(c.start, c.end); break;
       case 'swap': this.port.postMessage({ op: 'swapped', ask: c.ask, at: core.swap(c.lane, c.everyBars, c.xfade, { ...c.clip, buf: this.ids.get(c.clip.buf) ?? 0 }) }); break;
       case 'input': core.inputLane(c.port, c.lane); break;
       case 'params': for (const [id, v] of c.set) core.param(c.at, id, v); break;
@@ -202,6 +308,9 @@ class StudioProcessor extends AudioWorkletProcessor {
     for (let port = 0; port < inputs.length; port++) {
       const live = inputs[port];
       if (live && live.length) this.core.input(port, live[0], live[1] ?? live[0], n); else this.core.input(port, SILENT, SILENT, n);
+    }
+    if (this.pages && !this.pages.stage(this.core,n,this.playing,this.loopStart,this.loopEnd)) {
+      l.fill(0); r.fill(0); return true;
     }
     const s = this.core.process(n);
     for (let i = 0; i < n; i++) { l[i] = s[2 * i]; r[i] = s[2 * i + 1]; }

@@ -8,6 +8,8 @@ declare function registerProcessor(name: string, ctor: unknown): void;
 declare class AudioWorkletProcessor { readonly port: MessagePort; constructor(options?: unknown); }
 
 type Command =
+  | { op:'listen'; lanes:number[]; generation:number; end:number }
+  | ({ op:'page' } & PageRequest & StereoPage)
   | { op: 'buffer'; id: number; data: Float32Array }
   | { op: 'lane' }
   | { op: 'clip'; lane: number; clip: ClipSpec }
@@ -31,6 +33,9 @@ class StudioProcessor extends AudioWorkletProcessor {
   private ids = new Map<number, number>(); // main-thread buffer id → engine buffer id
   private blocks = 0;
   private playing = false;
+  private pages?: ProjectPages;
+  private loopStart = 0;
+  private loopEnd = 0;
 
   constructor(options: { processorOptions: { module: WebAssembly.Module } }) {
     super(options);
@@ -41,6 +46,11 @@ class StudioProcessor extends AudioWorkletProcessor {
   private command(c: Command): void {
     const core = this.core;
     switch (c.op) {
+      case 'listen':
+        if (!this.pages) this.pages = new ProjectPages(this.port);
+        this.pages.listen(core,c.lanes,c.generation,c.end);
+        break;
+      case 'page': this.pages?.receive(c); break;
       case 'buffer': this.ids.set(c.id, core.addBuffer(c.data)); break;
       case 'lane': core.addLane(); break;
       case 'clip': core.addClip(c.lane, { ...c.clip, buf: this.ids.get(c.clip.buf) ?? 0 }); break;
@@ -48,7 +58,7 @@ class StudioProcessor extends AudioWorkletProcessor {
       case 'tempo': core.tempo(c.bpm, c.ramps); break;
       case 'play': core.play(c.on); this.playing = c.on; break;
       case 'seek': core.seek(c.frame); break;
-      case 'loop': core.loop(c.start, c.end); break;
+      case 'loop': this.loopStart = c.start; this.loopEnd = c.end; core.loop(c.start, c.end); break;
       case 'swap': this.port.postMessage({ op: 'swapped', ask: c.ask, at: core.swap(c.lane, c.everyBars, c.xfade, { ...c.clip, buf: this.ids.get(c.clip.buf) ?? 0 }) }); break;
       case 'input': core.inputLane(c.port, c.lane); break;
       case 'params': for (const [id, v] of c.set) core.param(c.at, id, v); break;
@@ -76,6 +86,9 @@ class StudioProcessor extends AudioWorkletProcessor {
     for (let port = 0; port < inputs.length; port++) {
       const live = inputs[port];
       if (live && live.length) this.core.input(port, live[0], live[1] ?? live[0], n); else this.core.input(port, SILENT, SILENT, n);
+    }
+    if (this.pages && !this.pages.stage(this.core,n,this.playing,this.loopStart,this.loopEnd)) {
+      l.fill(0); r.fill(0); return true;
     }
     const s = this.core.process(n);
     for (let i = 0; i < n; i++) { l[i] = s[2 * i]; r[i] = s[2 * i + 1]; }
