@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="dark">
 <title>EMPI Studio</title>
 <meta name="description" content="Hear what EMPI is making, see each change on the bar grid, and tell it what you think.">
-<link rel="manifest" href="manifest.webmanifest">
+<link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
 <meta name="theme-color" content="#0a0f1a">
 <link rel="icon" href="img/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
@@ -19,7 +19,7 @@
 <header class="bar">
   <span class="mark"><img class="avatar" id="avatar" src="img/empi-neutral.png" alt="EMPI, listening" width="40" height="40"><span class="mark-text">EMPI Studio</span></span>
   <button class="pill" type="button" id="open-library" aria-haspopup="dialog">Projects</button>
-  <button class="pill pill-signal" type="button" id="open-asks" aria-haspopup="dialog">EMPI asks <span id="ask-count" class="count">0</span></button>
+  <button class="pill pill-signal" type="button" id="open-asks" aria-haspopup="dialog">EMPI Asks <span id="ask-count" class="count">0</span></button>
 </header>
 
 <main id="main" class="studio" aria-busy="true">
@@ -30,6 +30,7 @@
     <dl class="facts" id="facts"></dl>
   </section>
 
+  <p id="stream-status" class="form-state" role="status" hidden></p>
   <section class="multi" aria-labelledby="lanes-h">
     <h2 id="lanes-h" class="sr-only">Your song</h2>
     <p class="mode" id="mode" hidden></p>
@@ -45,6 +46,22 @@
     </div>
   </section>
 
+  <section id="monitor" class="monitor" aria-labelledby="monitor-h" hidden>
+    <div class="pane-head">
+      <h2 id="monitor-h">Stereo mix</h2>
+      <output id="level" aria-label="Output peak" aria-live="off">−∞ dBFS</output>
+      <button type="button" class="pill" id="reset-mix">Reset</button>
+    </div>
+    <div class="output-meter" aria-hidden="true"><i id="level-fill"></i></div>
+    <div class="monitor-controls" id="monitor-controls"></div>
+  </section>
+  <section id="listening" class="listening" aria-labelledby="next-h" hidden>
+    <div class="pane-head">
+      <h2 id="next-h">More from EMPI</h2>
+      <a class="pill" id="track-story" href="/music/">Track details</a>
+    </div>
+    <ol class="project-list" id="next-up"></ol>
+  </section>
   <div class="panes">
     <section class="notes" aria-labelledby="notes-h">
       <div class="pane-head"><h2 id="notes-h">Your notes</h2></div>
@@ -65,6 +82,7 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2z"/></svg>
   </button>
   <p class="where" aria-live="off"><span id="bar-now" aria-label="Bar 1">1</span><span id="section-now" class="muted"></span></p>
+  <a class="pill" id="open-archive" href="/archive/" hidden>Archive</a>
   <button class="pill pill-signal" type="button" id="open-note" aria-haspopup="dialog">Note</button>
   <button class="t-btn t-more" type="button" id="open-more" aria-haspopup="dialog" aria-label="More">⋯</button>
 </footer>
@@ -72,6 +90,9 @@
 <dialog id="more" class="sheet" aria-labelledby="more-h">
   <div class="sheet-head"><h2 id="more-h">More</h2><button class="pill" type="button" data-close>Close</button></div>
   <div class="more-list">
+    <button type="button" class="pill" id="install" hidden>Install EMPI Studio</button>
+    <p id="install-help" class="form-state" role="status" hidden></p>
+    <a class="pill" id="public-studio" href="https://empibeats.com/studio/">Public Studio</a>
     <button class="pill" type="button" id="open-jam" aria-haspopup="dialog">Jam with EMPI</button>
     <button class="pill" type="button" id="open-versions" aria-haspopup="dialog">Versions</button>
     <button class="pill" type="button" id="open-sampler" aria-haspopup="dialog">EMPI’s sampler</button>
@@ -160,11 +181,13 @@
 
 <dialog id="library" class="sheet" aria-labelledby="library-h">
   <div class="sheet-head"><h2 id="library-h">Projects</h2><button class="pill" type="button" data-close>Close</button></div>
+  <input type="search" id="search-tracks" aria-label="Find a recording" placeholder="Find a recording" hidden>
+  <p class="form-state" id="search-summary" role="status" hidden></p>
   <ol id="project-list" class="project-list"></ol>
 </dialog>
 
 <dialog id="asks" class="sheet feed" aria-labelledby="asks-h">
-  <div class="sheet-head"><h2 id="asks-h">EMPI asks</h2><button class="pill" type="button" data-close>Close</button></div>
+  <div class="sheet-head"><h2 id="asks-h">EMPI Asks</h2><button class="pill" type="button" data-close>Close</button></div>
   <div class="ask-filter" role="group" aria-label="Show">
     <button class="pill" type="button" data-ask-filter="all" aria-pressed="true">All <span class="count" data-ask-n="all">0</span></button>
     <button class="pill" type="button" data-ask-filter="taste" aria-pressed="false">Taste <span class="count" data-ask-n="taste">0</span></button>
@@ -194,6 +217,7 @@
 </dialog>
 
 <script src="vendor/qrcode.js" defer></script>
-<script src="studio.js" defer></script>
+<script src="install.js" defer></script>
+<script src="studio.js" type="module"></script>
 </body>
 </html>

@@ -1,0 +1,56 @@
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { region } from '../static/studio-app/player.js';
+
+const app = join(dirname(fileURLToPath(import.meta.url)), '../static/studio-app');
+const source = (file) => readFileSync(join(app,file),'utf8');
+
+test('AAC pages overlap only for decoder priming and trim the last packet', () => {
+  const t = { page:131072,frames:262149,rate:44100,start:44,sizes:Array(258).fill(100) };
+  assert.deepEqual([0,1,2,3].map((n) => {
+    const r = region(t,n);
+    return r && [r.from,r.bytes,r.skip,r.length];
+  }),[[44,12900,1,131072],[12144,13600,8,131072],[24944,900,8,5],null]);
+  assert.throws(()=>region(t,-1));
+});
+
+test('Offline shell excludes media, the review API, invites and sign-in responses', () => {
+  const handlers = {}, intercepted = [];
+  const scope = 'https://empibeats.com/studio/';
+  vm.runInNewContext(source('sw.js'),{ URL, self:{ registration:{ scope },addEventListener:(k,v)=>{handlers[k]=v;} } });
+  for (const path of ['/studio/','/studio/player.js','/studio/?view=asks','/api/asks','/mcp/example','/audio/example.mp3','/media/example/master.m4a']) {
+    const e = {request:new Request(new URL(path,scope)),respondWith(p){ intercepted.push(path); p.catch(()=>{}); }};
+    handlers.fetch(e);
+  }
+  assert.deepEqual(intercepted,['/studio/','/studio/player.js']);
+});
+
+test('Installation requires a tap, is offered once and never replaces a running standalone app', async () => {
+  const button={hidden:true,addEventListener(k,fn){this[k]=fn;}}, help={hidden:true};
+  const win={isSecureContext:true,matchMedia(){return {matches:false};},addEventListener(k,fn){this[k]=fn;}};
+  vm.runInNewContext(source('install.js'),{window:win,navigator:{userAgent:'Android'},document:{getElementById:(id)=>id==='install'?button:help}});
+  assert.equal(button.hidden,false);
+  let offers=0;
+  win.beforeinstallprompt({preventDefault(){},prompt(){offers++;},userChoice:Promise.resolve({outcome:'dismissed'})});
+  assert.equal(offers,0);
+  await button.click(); await button.click();
+  assert.equal(offers,1);
+  assert.match(help.textContent,/Home screen/);
+  win.appinstalled();
+  assert.ok(button.hidden && help.hidden);
+});
+
+test('The private manifest keeps credentials and all installation icons are real files', () => {
+  assert.match(source('index.html'),/<link rel="manifest" [^>]*crossorigin="use-credentials"/);
+  const manifest=JSON.parse(source('manifest.webmanifest'));
+  assert.equal(manifest.start_url,'/studio/');
+  assert.equal(manifest.display,'standalone');
+  for (const icon of manifest.icons) {
+    const b=readFileSync(join(app,icon.src));
+    assert.equal(b.readUInt32BE(16)+'x'+b.readUInt32BE(20),icon.sizes);
+  }
+});

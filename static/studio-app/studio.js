@@ -1,10 +1,14 @@
 'use strict';
+import { StudioPlayer } from './player.js';
 // EMPI Studio — the Founder's room: hear a project, see what EMPI did on the bar grid, solo and
 // mute lanes, leave a note on a bar, answer EMPI's blind listens, open any project.
 (() => {
   const $ = (s, r = document) => r.querySelector(s);
+  const publicRoom = document.documentElement.hasAttribute('data-listening');
+  const listenUrl = 'https://studio.empibeats.com/studio/?view=asks';
+  const clock = (seconds)  => Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0');
   const LANES = ['kick', 'snare', 'hats', 'bass', 'music', 'chords', 'lead'];
-  const LANE_NAME = { kick: 'Kick', snare: 'Snare', hats: 'Hats', bass: 'Bass', music: 'Music', chords: 'Chords', lead: 'Lead' };
+  const LANE_NAME = { master:'Stereo', kick: 'Kick', snare: 'Snare', hats: 'Hats', bass: 'Bass', music: 'Music', chords: 'Chords', lead: 'Lead' };
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const api = async (p, init) => { const r = await fetch(p, init); const j = await r.json().catch(() => ({})); if (!r.ok || j.ok === false) throw new Error(j.error || `HTTP ${r.status}`); return j; };
   const el = (tag, attrs = {}, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'text') n.textContent = v; else if (v === true) n.setAttribute(k, ''); else if (v != null && v !== false) n.setAttribute(k, v); } n.append(...kids); return n; };
@@ -25,12 +29,42 @@
   }
 
   const S = { project: null, map: null, sections: [], totalBars: 0, duration: 0, playing: false, loop: false,
-    mute: new Set(), solo: new Set(), master: null, lanes: {}, ctx: null, nodes: {}, raf: 0, pos: 0, draws: [] };
+    mute:new Set(), solo:new Set(), player:null, raf:0, pos:0, draws:[], opening:0, library:[] };
+  const status = (message) => { $('#stream-status').textContent = message; $('#stream-status').hidden = !message; };
+  const shortDate = (p) => new Date(p.date+'T12:00:00').toLocaleDateString([], { dateStyle:'medium' });
+  function recordingButton(p) {
+    const b = el('button', {type:'button'},el('b',{text:p.title}),
+      el('small',{text:shortDate(p)+' · '+clock(p.seconds)+' · '+p.id.slice(-3)}));
+    b.addEventListener('click',() => { $('#library').close(); open(p.id); });
+    return el('li',{class:'project','data-id':p.id},b);
+  }
+
+  function searchLibrary() {
+    const q = $('#search-tracks').value.trim().toLowerCase();
+    const results = S.library.filter((p) => (p.title+' '+p.id+' '+p.date).toLowerCase().includes(q));
+    $('#search-summary').textContent = results.length+' of '+S.library.length+' recordings';
+    $('#project-list').replaceChildren(...results.map(recordingButton));
+    for (const item of $('#project-list').children) item.setAttribute('aria-current',String(S.project?.id === item.dataset.id));
+  }
+  $('#search-tracks').addEventListener('input',searchLibrary);
+
+  async function recording(id) {
+    const info = S.library.find((p) => p.id === id);
+    if (!info) throw Error('Unknown recording');
+    const wave = await api('./waves/'+id+'.json');
+    return { ...info, recording:true, lanes:[], duration:wave.seconds,
+      display:{lane:'master',env:Array.from(atob(wave.peaks),(c) => c.charCodeAt(0)/255),env_step:wave.step} };
+  }
 
   // ---- library ----
   async function loadLibrary() {
     const list = $('#project-list'); list.replaceChildren();
     try {
+      if (publicRoom) {
+        S.library = (await api('./catalog.json')).filter((p) => /^p\d{8}-\d{3}$/.test(p.id));
+        searchLibrary();
+        return S.library;
+      }
       const { projects = [] } = await api('/api/projects');
       if (!projects.length) { list.append(el('li', { class: 'empty', text: 'No projects yet. When EMPI finishes a render it appears here.' })); return projects; }
       for (const p of projects) {
@@ -51,10 +85,16 @@
     $('#master-wav').setAttribute('href', `/api/projects/${id}/master.wav`);
     // The DDEX release message: EMPI Beats as the artist, AI disclosure per role.
     $('#ddex').setAttribute('href', `/api/projects/${id}/ddex.xml`);
-    stop(); S.pos = 0; S.mute.clear(); S.solo.clear(); S.ctx = null; S.nodes = {}; S.draws = []; S.blk = -1;
+    const ticket = ++S.opening;
+    stop(); S.player?.dispose(); S.player = null; S.project = null;
+    S.pos = 0; S.mute.clear(); S.solo.clear(); S.draws = []; S.blk = -1;
+    S.map = null; S.sections = []; S.duration = 0; S.loop = false;
+    $('#loop').setAttribute('aria-pressed','false'); $('#play').disabled = true;
+    $('#lanes').replaceChildren(); $('#strip').replaceChildren(); status('');
     const main = $('#main'); main.setAttribute('aria-busy', 'true');
     try {
-      const p = await api(`/api/projects/${id}`);
+      const p = publicRoom ? await recording(id) : await api('/api/projects/'+id);
+      if (ticket !== S.opening) return;
       S.project = p; history.replaceState(null, '', `#p=${id}`);
       document.querySelectorAll('.project').forEach((n) => n.setAttribute('aria-current', String(n.dataset.id === id)));
       const ramps = (((p.session || {}).stages || {}).fluidity || {}).tempo?.ramps || [];
@@ -62,28 +102,42 @@
       const form = p.sections || {}; const bars = form.section_bars || 4; const labels = form.sections || [];
       S.sections = []; labels.forEach((k, i) => { const last = S.sections[S.sections.length - 1]; if (last && last.kind === k) last.bars += bars; else S.sections.push({ kind: k, start: i * bars + 1, bars }); });
       S.totalBars = labels.length * bars; S.duration = S.map.secOfBar(S.totalBars + 1);
-      renderHead(p); renderStrip(p); renderLanes(p); renderChanges(p); loadNotes(id); buildNoteLanes();
-      S.master = mediaEl(`/media/${id}/${p.master}`); S.lanes = {};
-      for (const l of p.lanes) S.lanes[l.lane] = mediaEl(`/media/${id}/${l.file}`);
+      if (publicRoom) {
+        const seconds = p.duration;
+        const step = seconds <= 15 ? 2 : seconds <= 60 ? 5 : 15;
+        S.duration = seconds; S.totalBars = Math.ceil(seconds);
+        S.map = { secOfBar:(i) => Math.min(seconds,i-1), barAt:(s) => Math.floor(s)+1 };
+        for (let t=0;t<seconds;t+=step) {
+          const span = seconds-t < 1.5*step ? seconds-t : step;
+          S.sections.push({kind:clock(t),start:t+1,bars:span});
+          if (span !== step) break;
+        }
+        $('#track-story').href = '/music/'+id+'/';
+        const index = S.library.findIndex((r) => r.id === id);
+        $('#next-up').replaceChildren(...[...S.library.slice(index+1),...S.library.slice(0,index)].slice(0,3).map(recordingButton));
+        try { localStorage.setItem('empi-last-recording',id); } catch { /* browser storage disabled */ }
+      }
+      S.player = new StudioPlayer(p, (waiting) => { if (ticket === S.opening) status(waiting ? 'Buffering…' : ''); },
+        (message) => { if (ticket === S.opening) { stop(); status(message); } });
+      renderHead(p); renderStrip(p); renderLanes(p); monitor(p);
+      if (!publicRoom) { renderChanges(p); loadNotes(id); buildNoteLanes(); }
+      $('#play').disabled = false; $('#mt').scrollLeft = 0;
       updateMode(); tick(true);
     } catch (e) {
+      if (ticket !== S.opening) return;
       $('#title').textContent = 'This project did not open';
       $('#facts').replaceChildren(el('div', {}, el('dt', { text: 'Why' }), el('dd', { text: e.message })));
-    } finally { main.setAttribute('aria-busy', 'false'); }
+    } finally { if (ticket === S.opening) main.setAttribute('aria-busy', 'false'); }
   }
-
-  // A track seeks only once it knows its length; the Studio holds the position and applies it then.
-  function mediaEl(src) { const a = new Audio(); a.preload = 'none'; a.crossOrigin = 'anonymous'; a.src = src; a.loop = false;
-    a.addEventListener('loadedmetadata', () => { if (Math.abs(a.currentTime - S.pos) > 0.05) a.currentTime = S.pos; }); return a; }
-  function place(a, t) { if (a.readyState >= 1) a.currentTime = t; }
 
   function renderHead(p) {
     $('#title').textContent = p.title;
     const ramps = (((p.session || {}).stages || {}).fluidity || {}).tempo?.ramps || [];
-    const facts = [['Tempo', ramps.length ? `${p.bpm} to ${ramps[ramps.length - 1].to_bpm} BPM` : `${p.bpm} BPM`], ['Made', new Date(p.made_at).toLocaleDateString([], { dateStyle: 'medium' })]];
+    const facts = publicRoom ? [['Format','Stereo mix'],['Length',clock(p.duration)],['Made',shortDate(p)]] :
+      [['Format',p.lanes.length ? p.lanes.length+' stems' : 'Stereo mix'],['Tempo', ramps.length ? `${p.bpm} to ${ramps[ramps.length - 1].to_bpm} BPM` : `${p.bpm} BPM`], ['Made', new Date(p.made_at).toLocaleDateString([], { dateStyle: 'medium' })]];
     if (p.producer && p.producer.aggregate != null) facts.push(['Producer', p.producer.aggregate.toFixed(2)]);
     const flags = (p.ear && p.ear.flags) || [];
-    facts.push(['Ear', flags.length ? `${flags.length} note${flags.length > 1 ? 's' : ''}` : 'clean']);
+    if (!publicRoom) facts.push(['Ear', flags.length ? `${flags.length} note${flags.length > 1 ? 's' : ''}` : 'clean']);
     $('#facts').replaceChildren(...facts.map(([k, v]) => el('div', { class: k === 'Ear' && flags.length ? 'flag' : null, title: k === 'Ear' && flags.length ? flags.join('\n') : null }, el('dt', { text: k }), el('dd', { text: v }))));
   }
 
@@ -91,7 +145,7 @@
     const strip = $('#strip'); strip.replaceChildren();
     for (const s of S.sections) {
       const t0 = S.map.secOfBar(s.start); const t1 = S.map.secOfBar(s.start + s.bars);
-      const b = el('button', { type: 'button', class: 'sec', 'data-kind': s.kind, style: `flex:${(t1 - t0).toFixed(3)} 1 0`, 'aria-label': `${s.kind}, bars ${s.start} to ${s.start + s.bars - 1}` }, el('span', { text: s.kind }));
+      const b = el('button', { type: 'button', class: 'sec', 'data-kind': s.kind, style: `flex:${(t1 - t0).toFixed(3)} 1 0`, 'aria-label': publicRoom ? 'Play from '+s.kind+' elapsed' : `${s.kind}, bars ${s.start} to ${s.start + s.bars - 1}` }, el('span', { text: s.kind }));
       b.addEventListener('click', () => seek(t0, true));
       strip.append(b);
       b.title = s.kind;
@@ -109,6 +163,20 @@
     sound.bass = sound.bass || inst(orch.bass); sound.chords = sound.chords || inst(orch.chords); sound.lead = sound.lead || inst(orch.melody);
     sound.music = sound.music || 'risers, impacts, counter-melody';
     const byLane = Object.fromEntries(p.lanes.map((l) => [l.lane, l]));
+    if (p.recording) {
+      const canvas = el('canvas',{'aria-label':'Stereo waveform',role:'img'});
+      const track = el('div',{class:'mt-track',role:'slider',tabindex:'0','aria-label':'Playback position',
+        'aria-valuemin':0,'aria-valuemax':Math.ceil(S.duration),'aria-valuenow':0},canvas);
+      track.addEventListener('keydown',(e) => {
+        const positions = { ArrowLeft:now()-1, ArrowRight:now()+1, Home:0, End:S.duration-.1 };
+        if (!Object.hasOwn(positions,e.key)) return;
+        e.preventDefault(); seek(positions[e.key]);
+      });
+      track.addEventListener('click',(e) => { const rect = canvas.getBoundingClientRect(); seek((e.clientX-rect.left)/rect.width * S.duration,true); });
+      const head = el('div',{class:'mt-head'},el('span',{class:'mt-name'},el('i',{class:'lane-sw'}),'Stereo'));
+      list.append(el('li',{class:'mt-row','data-lane':'master',style:'--lane:var(--lane-master)'},head,track));
+      S.draws.push(() => drawTrack(canvas,p.display,'master')); redraw(); return;
+    }
     if (!p.lanes.length) { list.append(el('li', { class: 'empty', text: 'This project has no separate lanes; the full mix plays.' })); return; }
     for (const l of LANES) {
       const lane = byLane[l]; if (!lane) continue;
@@ -151,6 +219,21 @@
     const g = canvas.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, w, h);
     const cs = getComputedStyle(canvas); const color = cs.getPropertyValue(`--lane-${l}`).trim() || '#d49050'; const ink = cs.getPropertyValue('--color-paper').trim() || '#0a0f1a';
     const xOf = (t) => (t / S.duration) * w;
+    if (l === 'master') {
+      // A finished stereo file is one continuous recording. Retain short
+      // attacks even when multiple waveform bins share a phone pixel.
+      const gradient = g.createLinearGradient(0,0,0,h);
+      gradient.addColorStop(0,'#c0f6ff'); gradient.addColorStop(.46,color); gradient.addColorStop(1,'#549fb4');
+      g.fillStyle = gradient;
+      for (let x=0;x<w;x++) {
+        const a = Math.floor(env.length*x/w), b = Math.max(a+1,Math.floor(env.length*(x+1)/w));
+        let v = 0; for (let i=a;i<b;i++) v=Math.max(v,env[i] || 0);
+        const amp = Math.max(.6,Math.pow(v,.74)*(h*.5-4));
+        g.fillRect(x,h*.5-amp,1,2*amp);
+      }
+      g.fillStyle = 'rgba(240,250,252,.55)'; g.fillRect(0,h*.5,w,1);
+      return;
+    }
     // clips: runs where the lane sounds, short gaps bridged
     const on = env.map((v) => v > 0.04); const clips = []; let start = -1; let gap = 0;
     on.forEach((v, i) => { if (v) { if (start < 0) start = i; gap = 0; } else if (start >= 0 && ++gap > 8) { clips.push([start, i - gap + 1]); start = -1; gap = 0; } });
@@ -195,6 +278,7 @@
     const list = $('#notes'); list.replaceChildren();
     try {
       const { feedback = [], replies = [] } = await api(`/api/feedback?project=${id}`);
+      if (id !== S.project?.id) return;
       if (!feedback.length) list.append(el('li', { class: 'empty', text: 'No notes yet. Tap Note while it plays.' }));
       for (const f of feedback) { addNote(f); const r = replies.find((x) => x.to === `${f.project}:${f.at}`); if (r) addReply(r); }
     } catch (e) { list.append(el('li', { class: 'state', text: `Notes did not load (${e.message}).` })); }
@@ -228,12 +312,52 @@
   }
 
   // ---- audio ----
-  function ensureGraph() {
-    if (S.ctx) return;
-    const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
-    S.ctx = new C();
-    const wire = (key, a) => { const src = S.ctx.createMediaElementSource(a); const g = S.ctx.createGain(); const an = S.ctx.createAnalyser(); an.fftSize = 512; src.connect(g); g.connect(an); an.connect(S.ctx.destination); S.nodes[key] = { g, an, buf: new Uint8Array(an.fftSize) }; };
-    wire('master', S.master); for (const [l, a] of Object.entries(S.lanes)) wire(l, a);
+  // A listening adjustment lives in this player's strip. It never overwrites
+  // the master or changes EMPI's arrangement, intent or next decision.
+  function monitor(p) {
+    const panel = $('#monitor');
+    panel.hidden = !publicRoom && !$('#mt').hasAttribute('data-mixer');
+    const container = $('#monitor-controls'); container.replaceChildren();
+    const channel = el('select',{'aria-label':'Channel'});
+    for (const key of S.player.names) channel.append(el('option',{value:key,text:key==='master'?'Stereo mix':LANE_NAME[key]}));
+    if (p.lanes.length) {
+      container.append(channel);
+      channel.addEventListener('change', () => {
+        S.solo.clear(); S.mute.clear();
+        if (channel.value !== 'master') S.solo.add(channel.value);
+        updateMode(); refresh();
+      });
+    }
+    const controls = [];
+    const fields = [['gainDb','Level',-24,6,.5],['pan','Pan',-1,1,.02],['lowDb','120 Hz',-9,9,.5],
+      ['midDb','1 kHz',-9,9,.5],['highDb','8 kHz',-9,9,.5]];
+    for (const [key,title,min,max,step] of fields) {
+      const input = el('input',{type:'range',min,max,step,value:0,'aria-label':title});
+      const output = el('output',{'aria-hidden':'true'});
+      const label = el('label',{},el('span',{text:title}),input,output);
+      container.append(label); controls.push({input,output,key});
+      input.addEventListener('input',() => {
+        const k = channel.value;
+        S.player.set(k,{...S.player.settings[k],[key]:Number(input.value)});
+        refresh();
+      });
+      input.addEventListener('dblclick',() => { input.value = '0'; input.dispatchEvent(new Event('input')); });
+    }
+    function refresh() {
+      for (const {input,output,key} of controls) {
+        const v = S.player.settings[channel.value]?.[key] || 0;
+        input.value = v;
+        const pos = (num) => (num - Number(input.min))/(Number(input.max)-Number(input.min))*100+'%';
+        input.style.setProperty('--rest',pos(0));
+        input.style.setProperty('--point',pos(v));
+        output.textContent = key === 'pan' ? (v === 0 ? 'C' : Math.round(Math.abs(v)*100)+(v>0?' R':' L')) :
+          (v>0?'+':'')+v.toFixed(1)+' dB';
+        input.setAttribute('aria-valuetext',output.textContent);
+      }
+    }
+    S.monitorChannel = (key) => { channel.value = key; refresh(); };
+    $('#reset-mix').onclick = () => { S.player.set(channel.value,Object.fromEntries(fields.map(([k]) => [k,0]))); refresh(); };
+    refresh();
   }
   const lanesMode = () => S.mute.size > 0 || S.solo.size > 0;
   function audible(l) { return S.solo.size ? S.solo.has(l) : !S.mute.has(l); }
@@ -243,48 +367,92 @@
     mode.textContent = solo.length === 1 && !S.mute.size ? `Hearing ${LANE_NAME[solo[0]]} alone. Tap it again for the full mix.` : lanesMode() ? 'Hearing the parts you chose (without the room and master).' : '';
     mode.hidden = !mode.textContent;
     document.querySelectorAll('.mt-row').forEach((n) => { if (lanesMode() && !audible(n.dataset.lane)) n.setAttribute('data-silent', ''); else n.removeAttribute('data-silent'); });
-    for (const [l, a] of Object.entries(S.lanes)) a.muted = !audible(l);
-    if (S.playing) { const t = now(); pauseAll(); startAt(t); } else tick(true);
+    document.querySelectorAll('.mt-row[data-lane]').forEach((row) => {
+      const key = row.dataset.lane;
+      row.querySelector('.mt-name[aria-pressed]')?.setAttribute('aria-pressed',String(S.solo.has(key)));
+      row.querySelector('[aria-label^="Mute"]')?.setAttribute('aria-pressed',String(S.mute.has(key)));
+      row.querySelector('[aria-label^="Solo"]')?.setAttribute('aria-pressed',String(S.solo.has(key)));
+    });
+    S.monitorChannel?.(solo[0] || selectedNames()[0] || 'master');
+    if (S.playing) S.player.select(selectedNames()); else tick(true);
   }
-  // The playing track's clock, followed every frame into S.pos, so a mode switch or a seek starts
-  // from where the music is, even while the other tracks are still loading.
-  let src = null;
-  function now() { return S.playing && src && src.readyState >= 1 && !src.paused ? src.currentTime : S.pos; }
-  function pauseAll() { S.master && S.master.pause(); Object.values(S.lanes).forEach((a) => a.pause()); }
-  function startAt(t) {
-    const els = lanesMode() ? Object.values(S.lanes) : [S.master];
-    S.pos = t; src = els[0]; els.forEach((a) => place(a, t)); return Promise.all(els.map((a) => a.play().catch(() => null)));
+  function selectedNames() {
+    return lanesMode() ? S.project.lanes.map((v) => v.lane).filter(audible) : ['master'];
+  }
+  function now() { return S.playing && S.player?.playing ? S.player.seconds : S.pos; }
+  function loopRange(t) {
+    const s = sectionAt(S.map.barAt(t));
+    return S.loop && s ? [S.map.secOfBar(s.start),S.map.secOfBar(s.start+s.bars)] : null;
   }
   async function play() {
-    if (!S.project) return;
-    ensureGraph(); if (S.ctx && S.ctx.state === 'suspended') await S.ctx.resume();
-    S.playing = true; mood(); $('.transport').setAttribute('data-playing', ''); $('#play').setAttribute('aria-label', 'Pause');
-    await startAt(now()); tick();
+    if (!S.project || !S.player || S.playing) return;
+    const player = S.player;
+    if (S.pos >= S.duration-.05) S.pos = 0;
+    S.playing = true; mood(); $('.transport').setAttribute('data-playing',''); $('#play').setAttribute('aria-label','Pause');
+    try {
+      await player.play(S.pos,selectedNames(),S.duration,loopRange(S.pos));
+      if (S.playing && S.player === player) { cancelAnimationFrame(S.raf); tick(); }
+    } catch (e) {
+      if (S.player === player && player.request && e.name !== 'AbortError') {
+        stop(); status('Playback paused. Check your connection and tap play to retry.');
+      }
+    }
   }
-  function stop() { if (S.playing) S.pos = now(); S.playing = false; mood(); pauseAll(); cancelAnimationFrame(S.raf); $('.transport').removeAttribute('data-playing'); $('#play').setAttribute('aria-label', 'Play'); }
-  function seek(t, andPlay) { t = Math.max(0, Math.min(S.duration - 0.05, t)); const was = S.playing; if (was) { S.playing = false; pauseAll(); } S.pos = t;
-    [S.master, ...Object.values(S.lanes)].filter(Boolean).forEach((a) => place(a, t)); if (andPlay || was) play(); else tick(true); }
+  function stop() {
+    if (S.playing) S.pos = now();
+    S.playing = false; mood(); S.player?.pause(); cancelAnimationFrame(S.raf);
+    $('.transport').removeAttribute('data-playing'); $('#play').setAttribute('aria-label','Play');
+    if (S.project) tick(true);
+  }
+  function seek(t, andPlay) {
+    if (!S.project) return;
+    const was = S.playing;
+    if (was) stop();
+    S.pos = Math.max(0,Math.min(S.duration-.051,t));
+    if (andPlay || was) play(); else tick(true);
+  }
   function sectionAt(bar) { return S.sections.find((s) => bar >= s.start && bar < s.start + s.bars) || S.sections[0]; }
 
-  let lastSync = 0;
+  let lastDisplay = -1, heldPeak = 0, lastPeak = 0, lastFrame = 0;
   function tick(once) {
     const t = now(); if (S.playing) S.pos = t; const bar = S.map ? Math.min(S.totalBars, S.map.barAt(t)) : 1; const sec = sectionAt(bar);
     const strip = $('#strip'); const x = S.duration ? (t / S.duration) * strip.clientWidth : 0;
     if (S.playing && $('#mt').hasAttribute('data-zoom')) { const mt = $('#mt'); const head = $('.mt-head') ? $('.mt-head').offsetWidth : 0; const vis = mt.clientWidth - head; if (x < mt.scrollLeft || x > mt.scrollLeft + vis - 24) mt.scrollLeft = Math.max(0, x - vis / 3); }
     $('#playhead').style.transform = `translateX(${x.toFixed(1)}px)`;
-    // The bar number alone keeps the transport roomy; screen readers still hear "Bar n".
-    $('#bar-now').textContent = String(bar); $('#bar-now').setAttribute('aria-label', `Bar ${bar}`); $('#section-now').textContent = sec ? sec.kind : '';
-    document.querySelectorAll('.sec').forEach((n, i) => n.setAttribute('aria-current', String(S.sections[i] === sec)));
-    if (S.loop && sec && S.playing && t >= S.map.secOfBar(sec.start + sec.bars) - 0.03) seek(S.map.secOfBar(sec.start));
-    if (S.playing && lanesMode() && performance.now() - lastSync > 1000) { lastSync = performance.now(); const ref = t; for (const a of Object.values(S.lanes)) if (Math.abs(a.currentTime - ref) > 0.03) a.currentTime = ref; }
-    for (const l of Object.keys(S.lanes)) {
-      const n = S.nodes[l]; const bar = document.querySelector(`.mt-row[data-lane="${l}"] .meter i`); if (!bar) continue;
-      let level = 0;
-      if (n && S.playing && lanesMode() && audible(l)) { n.an.getByteTimeDomainData(n.buf); let peak = 0; for (const v of n.buf) peak = Math.max(peak, Math.abs(v - 128)); level = Math.min(1, peak / 100); }
-      bar.style.transform = `scaleX(${level.toFixed(3)})`;
+    const stamp = publicRoom ? Math.floor(t) : bar;
+    if (once || lastDisplay !== stamp) {
+      lastDisplay = stamp;
+      $('#bar-now').textContent = publicRoom ? clock(t) : String(bar);
+      $('#bar-now').setAttribute('aria-label',publicRoom ? clock(t) : 'Bar '+bar);
+      if (publicRoom) {
+        const track = $('#lanes [role=slider]');
+        track?.setAttribute('aria-valuenow',String(Math.floor(t)));
+        track?.setAttribute('aria-valuetext',clock(t));
+      }
+      $('#section-now').textContent = publicRoom ? clock(S.duration) : (sec?.kind || '');
+      document.querySelectorAll('.sec').forEach((n,i) => n.setAttribute('aria-current',String(S.sections[i] === sec)));
     }
-    if (S.playing && t >= S.duration - 0.05 && !S.loop) stop();
-    if (!once && S.playing) S.raf = requestAnimationFrame(() => tick());
+    if (!$('#monitor').hidden) {
+      const peak = S.playing ? S.player.engine?.state.master.peak || 0 : 0;
+      const at = performance.now();
+      if (peak > heldPeak || at-lastPeak > 600 || !S.playing) {
+        heldPeak = peak; lastPeak = at;
+        $('#level').textContent = peak > .0001 ? (20*Math.log10(peak)).toFixed(1)+' dBFS' : '−∞ dBFS';
+        $('#level').toggleAttribute('data-error',peak>1);
+      }
+      $('#level-fill').style.transform = 'scaleX('+Math.min(1,Math.max(0,(20*Math.log10(peak || 1e-7)+60)/60))+')';
+    }
+    if (S.playing && publicRoom && S.loop && S.player.range && (t>=S.player.range[1]-.015 || S.player.audio?.ended)) {
+      S.player.audio.currentTime = S.player.range[0]; if (S.player.audio.paused) S.player.audio.play().catch(stop);
+    } else if (S.playing && !S.loop && (t>=S.duration || S.player.audio?.ended)) { stop(); return; }
+    if (!once && S.playing) S.raf = requestAnimationFrame(frame);
+  }
+
+  // The engine runs at the device rate. Cap display updates independently.
+  function frame(ms) {
+    if (!S.playing) return;
+    if (ms-lastFrame < 32) S.raf = requestAnimationFrame(frame);
+    else { lastFrame = ms; tick(); }
   }
 
   // ---- note ----
@@ -314,7 +482,6 @@
   // heart the better one or say Same, then the next ask comes up. Blind: the order is random, the names show after.
   const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.6 4.5c2.1 0 3.6 1.2 4.4 2.6h2c.8-1.4 2.3-2.6 4.4-2.6 3.6 0 5.7 3.9 4.2 7.3C19.5 16.4 12 21 12 21z"/></svg>';
   let feedTour = null;
-  const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
   // A mini seek slider under the pads: where the stretch starts (a pair keeps 1 and 2 on the same stretch).
   function seekRow(card) {
     const input = el('input', { type: 'range', class: 'ask-seek', min: '0', max: '1', step: '1', value: '0', 'aria-label': 'Position', disabled: '' });
@@ -543,7 +710,8 @@
   }
 
   // EMPI's sampler: its sessions, newest first, each with what it kept and why, and clips in context.
-  const GENRE_NAME = { boom_bap: 'Boom-bap', lofi: 'Lo-fi', trap: 'Trap', house: 'House', rnb: 'R&B', dnb: 'Drum & bass' };
+  const GENRE_NAME = { boom_bap: 'Boom-bap', lofi: 'Lo-fi', trap: 'Trap', house: 'House', rnb: 'R&B', dnb: 'Drum & bass',
+    drill:'UK drill', afrobeats:'Afrobeats', amapiano:'Amapiano', jersey_club:'Jersey club', uk_garage:'UK garage', phonk:'Phonk' };
   let samplerPlayer = null;
   function samplerPlay(src, btn, segments, best) {
     if (samplerPlayer && samplerPlayer.dataset.src === src && !samplerPlayer.paused) { samplerPlayer.pause(); btn.setAttribute('aria-pressed', 'false'); $('#sampler-now').textContent = ''; return; }
@@ -671,9 +839,10 @@
   // ---- wiring ----
   $('#play').addEventListener('click', () => (S.playing ? stop() : play()));
   $('#to-section').addEventListener('click', () => { const sec = sectionAt(S.map ? S.map.barAt(now()) : 1); if (sec) seek(S.map.secOfBar(sec.start)); });
-  $('#loop').addEventListener('click', (e) => { S.loop = !S.loop; e.currentTarget.setAttribute('aria-pressed', String(S.loop)); });
+  $('#loop').addEventListener('click', (e) => { if (!S.player) return; S.loop = !S.loop; S.player.loop(loopRange(now())); e.currentTarget.setAttribute('aria-pressed', String(S.loop)); });
   $('#open-note').addEventListener('click', openNote);
   $('#mixer').addEventListener('click', (e) => { const mt = $('#mt'); const on = !mt.hasAttribute('data-mixer'); if (on) mt.setAttribute('data-mixer', ''); else mt.removeAttribute('data-mixer');
+    $('#monitor').hidden = !on;
     e.currentTarget.setAttribute('aria-pressed', String(on)); requestAnimationFrame(() => { redraw(); tick(true); }); });
   $('#zoom').addEventListener('click', (e) => { const mt = $('#mt'); const z = !mt.hasAttribute('data-zoom'); if (z) mt.setAttribute('data-zoom', ''); else mt.removeAttribute('data-zoom');
     e.currentTarget.setAttribute('aria-pressed', String(z)); e.currentTarget.textContent = z ? 'Zoom out' : 'Zoom in'; requestAnimationFrame(() => { redraw(); tick(true); }); });
@@ -750,14 +919,42 @@
   });
   $('#guest-copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#guest-url').value); $('#guest-copy').textContent = 'Copied'; } catch (_) { $('#guest-url').select(); } });
   for (const id of ['#mixer', '#zoom']) $(id).addEventListener('click', () => $('#more').close());
-  $('#open-asks').addEventListener('click', () => { stop(); loadAsks(); $('#asks').showModal(); });
+  $('#open-asks').addEventListener('click', () => {
+    stop();
+    if (publicRoom) { location.assign(listenUrl); return; }
+    loadAsks(); $('#asks').showModal();
+  });
   $('#asks').addEventListener('close', () => { stopTour(); if (feedSeen) feedSeen.disconnect(); });
   document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => { b.closest('dialog').close(); if (askPlayer) askPlayer.pause(); }));
   document.addEventListener('keydown', (e) => { if (e.code === 'Space' && !e.target.closest('input, textarea, button, dialog')) { e.preventDefault(); S.playing ? stop() : play(); } });
   if (reduceMotion) document.documentElement.setAttribute('data-reduced', '');
 
   (async () => {
-    const projects = await loadLibrary(); loadAsks();
+    // Keep this destination through the Access round trip. Opening a song also
+    // writes a fragment, so use a query string for the initial destination.
+    const showAsks = new URLSearchParams(location.search).get('view') === 'asks';
+    if (!publicRoom && showAsks) history.replaceState(null, '', location.pathname + location.hash);
+    if (publicRoom) {
+      $('#open-library').textContent = 'Recordings';
+      $('#library-h').textContent = 'Recordings';
+      $('#ask-count').hidden = $('#open-note').hidden = $('.panes').hidden = true;
+      $('#open-archive').hidden = $('#search-tracks').hidden = $('#search-summary').hidden = $('#listening').hidden = false;
+      for (const item of $('#more .more-list').children) if (!['install','install-help','zoom'].includes(item.id)) item.hidden = true;
+      $('#loop').setAttribute('aria-label','Loop this interval');
+      $('#to-section').setAttribute('aria-label','Back to the start of this interval');
+      if (showAsks) { location.replace(listenUrl); return; }
+      const rows = await loadLibrary();
+      let last;
+      try { last = localStorage.getItem('empi-last-recording'); } catch { /* no storage */ }
+      const target = location.hash.slice(3) || last;
+      const first = rows.find((p) => p.id === target) || rows[0];
+      if (first) open(first.id);
+      else { $('#title').textContent = 'No recordings available'; $('#main').setAttribute('aria-busy','false'); }
+      return;
+    }
+    if (showAsks) $('#open-asks').click();
+    else loadAsks();
+    const projects = await loadLibrary();
     const want = (/#p=([0-9a-f]{16})/.exec(location.hash) || [])[1];
     if (want || projects[0]) open(want || projects[0].id);
     else { $('#title').textContent = 'No projects yet'; $('#main').setAttribute('aria-busy', 'false'); $('#facts').replaceChildren(el('div', {}, el('dt', { text: 'Next' }), el('dd', { text: 'EMPI’s next render opens here' }))); }

@@ -1,14 +1,37 @@
-// EMPI Studio service worker: the app shell opens without a network; everything live (the API, media, projects)
-// always comes from the network, so nothing EMPI made is ever served stale.
-const SHELL = 'empi-studio-shell-v1';
-const FILES = ['./', 'index.html', 'studio.css', 'studio.js', 'tokens.css', 'base.css', 'manifest.webmanifest', 'img/icon-192.png',
-  'engine/engine.js', 'engine/core.js', 'engine/link.js', 'engine/mixspec.js', 'engine/offline.js', 'engine/plugins.js', 'engine/supercollider.js', 'engine/empi_studio_engine.wasm'];
-self.addEventListener('install', (e) => { e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });
-self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== SHELL).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
+// The allowlist is also the phone's storage budget. No audio, project,
+// invite, access redirect or answer belongs in the offline shell.
+const PREFIX = 'empi-studio-shell-';
+const SHELL = PREFIX+'v3';
+const FILES = ['index.html','studio.css','studio.js','install.js','player.js','tokens.css','base.css',
+  'manifest.webmanifest','img/icon-192.png','img/empi-neutral.png','img/empi-thoughtful.png',
+  'img/empi-excited.png','vendor/qrcode.js','engine/engine.js','engine/mixspec.js','engine/worklet.js',
+  'engine/empi_studio_engine.wasm'];
+const base = self.registration.scope;
+const assets = new Set(FILES.map((p) => new URL(p,base).href));
+self.addEventListener('install', (e) => e.waitUntil((async () => {
+  const cache = await caches.open(SHELL);
+  await cache.addAll([...assets].map((u) => new Request(u,{credentials:'same-origin',redirect:'error',cache:'reload'})));
+  await self.skipWaiting();
+})()));
+self.addEventListener('activate', (e) => e.waitUntil((async () => {
+  for (const k of await caches.keys()) if (k.startsWith(PREFIX) && k !== SHELL) await caches.delete(k);
+  await self.clients.claim();
+})()));
 self.addEventListener('fetch', (e) => {
-  const u = new URL(e.request.url);
-  if (e.request.method !== 'GET' || u.origin !== location.origin || !u.pathname.startsWith('/studio/')) return;   // API and media: network only
-  // The shell: network first (always the newest app), the cached copy when offline.
-  e.respondWith(fetch(e.request).then((r) => { if (r.ok) { const c = r.clone(); caches.open(SHELL).then((s) => s.put(e.request, c)); } return r; })
-    .catch(() => caches.match(e.request).then((m) => m || caches.match('index.html'))));
+  const {request} = e;
+  if (request.method !== 'GET' || request.headers.has('range')) return;
+  const url = request.url === base ? new URL('index.html',base).href : request.url;
+  if (!assets.has(url)) return;
+  e.respondWith((async () => {
+    try {
+      const res = await fetch(request);
+      if (res.ok && !res.redirected && res.type === 'basic') {
+        const copy = res.clone();
+        try { await (await caches.open(SHELL)).put(url,copy); } catch { /* quota may be exhausted */ }
+      }
+      return res;
+    } catch {
+      return (await (await caches.open(SHELL)).match(url)) || Response.error();
+    }
+  })());
 });
