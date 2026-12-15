@@ -1,0 +1,318 @@
+{
+  "schema": "empi_live_synthdefs_v1",
+  "synthdefs": [
+    {
+      "name": "t_riser",
+      "base": "t_riser",
+      "genres": [
+        "boom_bap",
+        "trap",
+        "house",
+        "rnb",
+        "dnb"
+      ],
+      "controls": [
+        "out",
+        "amp",
+        "sustain",
+        "seed"
+      ],
+      "buffers": false
+    },
+    {
+      "name": "t_impact",
+      "base": "t_impact",
+      "genres": [
+        "boom_bap",
+        "trap",
+        "house",
+        "rnb",
+        "dnb"
+      ],
+      "controls": [
+        "out",
+        "amp"
+      ],
+      "buffers": false
+    },
+    {
+      "name": "t_ep",
+      "base": "t_ep",
+      "genres": [
+        "boom_bap",
+        "rnb"
+      ],
+      "controls": [
+        "out",
+        "freq",
+        "amp",
+        "sustain"
+      ],
+      "buffers": false
+    },
+    {
+      "name": "t_cpad",
+      "base": "t_cpad",
+      "genres": [
+        "boom_bap",
+        "trap",
+        "house",
+        "dnb"
+      ],
+      "controls": [
+        "out",
+        "freq",
+        "amp",
+        "sustain"
+      ],
+      "buffers": false
+    },
+    {
+      "name": "t_kick",
+      "base": "t_kick",
+      "genres": [
+        "boom_bap",
+        "trap",
+        "house",
+        "rnb",
+        "dnb"
+      ],
+      "controls": [
+        "amp",
+        "out"
+      ],
+      "buffers": false
+    },
+    {
+      "name": "t_snare",
+      "base": "t_snare",
+      "genres": [
+        "boom_bap",
+        "trap",
+        "rnb",
+        "dnb"
+      ],
+      "controls": [
+        "amp",
+        "out"
+      ],
+      "buffers": false
+    },
+    {
+      "name": "t_hat",
+      "base": "t_hat",
+      "genres": [
+        "boom_bap",
+        "trap",
+        "house",
+        "rnb",
+        "dnb"
+      ],
+      "controls": [
+        "amp",
+        "decay",
+        "out"
+      ],
+      "buffers": false
+    },
+    {
+      "name": "t_subline",
+      "base": "t_subline",
+      "genres": [
+        "boom_bap"
+      ],
+      "controls": [
+        "out",
+        "freq",
+        "amp"
+      ],
+      "buffers": false
+    },
+    {
+      "name": "t_counter",
+      "base": "t_counter",
+      "genres": [
+        "boom_bap"
+      ],
+      "controls": [
+        "out",
+        "amp"
+      ],
+      "buffers": false
+    },
+    {
+      "name": "t_808glide",
+      "base": "t_808glide",
+      "genres": [
+        "trap"
+      ],
+      "controls": [
+        "out",
+        "freq",
+        "from",
+        "glide",
+        "amp",
+        "sustain"
+      ],
+      "buffers": false
+    },
+    {
+      "name": "t_bell",
+      "base": "t_bell",
+      "genres": [
+        "trap"
+      ],
+      "controls": [
+        "out",
+        "freq",
+        "amp",
+        "sustain"
+      ],
+      "buffers": false
+    },
+    {
+      "name": "t_pad",
+      "base": "t_pad",
+      "genres": [
+        "trap",
+        "rnb",
+        "dnb"
+      ],
+      "controls": [
+        "amp",
+        "out"
+      ],
+      "buffers": false
+    },
+    {
+      "name": "t_subline_trap",
+      "base": "t_subline",
+      "genres": [
+        "trap"
+      ],
+      "controls": [
+        "out",
+        "freq",
+        "amp"
+      ],
+      "buffers": false
+    },
+    {
+      "name": "t_counter_trap",
+      "base": "t_counter",
+      "genres": [
+        "trap"
+      ],
+      "controls": [
+        "out",
+        "amp"
+      ],
+      "buffers": false
+    },
+    {
+      "name": "t_stab",
+      "base": "t_stab",
+      "genres": [
+        "house"
+      ],
+      "controls": [
+        "out",
+        "freq",
+        "amp",
+        "sustain"
+      ],
+      "buffers": false
+    },
+    {
+      "name": "t_subline_house",
+      "base": "t_subline",
+      "genres": [
+        "house"
+      ],
+      "controls": [
+        "out",
+        "freq",
+        "amp"
+      ],
+      "buffers": false
+    },
+    {
+      "name": "t_counter_house",
+      "base": "t_counter",
+      "genres": [
+        "house"
+      ],
+      "controls": [
+        "out",
+        "amp"
+      ],
+      "buffers": false
+    },
+    {
+      "name": "t_subline_rnb",
+      "base": "t_subline",
+      "genres": [
+        "rnb"
+      ],
+      "controls": [
+        "out",
+        "freq",
+        "amp"
+      ],
+      "buffers": false
+    },
+    {
+      "name": "t_counter_rnb",
+      "base": "t_counter",
+      "genres": [
+        "rnb"
+      ],
+      "controls": [
+        "out",
+        "amp"
+      ],
+      "buffers": false
+    },
+    {
+      "name": "t_reese",
+      "base": "t_reese",
+      "genres": [
+        "dnb"
+      ],
+      "controls": [
+        "out",
+        "freq",
+        "amp",
+        "sustain"
+      ],
+      "buffers": false
+    },
+    {
+      "name": "t_subline_boom_bap",
+      "base": "t_subline",
+      "genres": [
+        "boom_bap"
+      ],
+      "controls": [
+        "out",
+        "freq",
+        "amp"
+      ],
+      "buffers": false,
+      "variants": true
+    },
+    {
+      "name": "t_counter_boom_bap",
+      "base": "t_counter",
+      "genres": [
+        "boom_bap"
+      ],
+      "controls": [
+        "out",
+        "amp"
+      ],
+      "buffers": false,
+      "variants": true
+    }
+  ]
+}

@@ -21,6 +21,10 @@
                                                                                                                                                      
                                                                                                                                           
                                             
+                                              
+                                                
+                                                   
+                                                 
  
 
 /** A clip on a lane, in frames at the engine's sample rate. */
@@ -81,6 +85,18 @@ class EngineCore {
 
   meter(lane        )                                { return { peak: this.x.ese_meter(this.e, lane, 0), rms: this.x.ese_meter(this.e, lane, 1) }; }
 
+  /** Route live input (SuperCollider, a mic) to a lane; -1 turns it off. */
+  inputLane(lane        )       { this.x.ese_input_lane(this.e, lane); }
+
+  /** Stage `n` frames of live input (left, right) for the next `process`. */
+  input(left              , right              , n        )       {
+    const v = new Float32Array(this.x.memory.buffer, this.x.ese_input_ptr(this.e, n), n * 2);
+    for (let i = 0; i < n; i++) { v[2 * i] = left[i] ?? 0; v[2 * i + 1] = right[i] ?? 0; }
+  }
+
+  frameOfBar(bar        )         { return this.x.ese_frame_of_bar(this.e, bar); }
+  nextBar(every = 1)         { return this.x.ese_next_bar(this.e, every); }
+
   /** Render `n` frames; returns an interleaved stereo view (valid until the next call). */
   process(n        )               { return new Float32Array(this.x.memory.buffer, this.x.ese_process(this.e, n), n * 2); }
 
@@ -92,6 +108,7 @@ class EngineCore {
 // position and the lane meters a few times a second. The build concatenates core.ts before this file.
 
                                  
+                                  
                                                                       
                                                                                                    
 
@@ -105,14 +122,18 @@ class EngineCore {
                                  
                                               
                                                                                                
-                                                                                  
+                                                                                 
+                                 
+                                                              
 
+const SILENT = new Float32Array(0);
 const REPORT_EVERY = 8; // blocks (8 × 128 frames ≈ 21 ms at 48 kHz)
 
 class StudioProcessor extends AudioWorkletProcessor {
           core            ;
           ids = new Map                (); // main-thread buffer id → engine buffer id
           blocks = 0;
+          playing = false;
 
   constructor(options                                                      ) {
     super(options);
@@ -128,16 +149,28 @@ class StudioProcessor extends AudioWorkletProcessor {
       case 'clip': core.addClip(c.lane, { ...c.clip, buf: this.ids.get(c.clip.buf) ?? 0 }); break;
       case 'mix': core.setLane(c.lane, c.gain, c.mute, c.solo); break;
       case 'tempo': core.tempo(c.bpm, c.ramps); break;
-      case 'play': core.play(c.on); break;
+      case 'play': core.play(c.on); this.playing = c.on; break;
       case 'seek': core.seek(c.frame); break;
       case 'loop': core.loop(c.start, c.end); break;
       case 'swap': this.port.postMessage({ op: 'swapped', ask: c.ask, at: core.swap(c.lane, c.everyBars, c.xfade, { ...c.clip, buf: this.ids.get(c.clip.buf) ?? 0 }) }); break;
+      case 'input': core.inputLane(c.lane); break;
+      case 'when': {
+        // When a bar plays, in AudioContext time: this block's start plus the frames until it. While
+        // stopped, nothing is scheduled to the bar (null).
+        const bar = c.bar ?? core.nextBar(c.every ?? 1);
+        const at = this.playing ? currentTime + (core.frameOfBar(bar) - core.frame) / sampleRate : null;
+        this.port.postMessage({ op: 'when', ask: c.ask, bar, at });
+        break;
+      }
       case 'trigger': core.trigger(this.ids.get(c.buf) ?? 0, c.lane, c.semitones, c.gain); break;
     }
   }
 
-  process(_inputs                  , outputs                  )          {
+  process(inputs                  , outputs                  )          {
     const out = outputs[0]; const l = out[0]; const r = out[1] ?? out[0]; const n = l.length;
+    const live = inputs[0];
+    // No live source connected: stage silence, so a last block never repeats.
+    if (live && live.length) this.core.input(live[0], live[1] ?? live[0], n); else this.core.input(SILENT, SILENT, n);
     const s = this.core.process(n);
     for (let i = 0; i < n; i++) { l[i] = s[2 * i]; r[i] = s[2 * i + 1]; }
     if (++this.blocks % REPORT_EVERY === 0) {

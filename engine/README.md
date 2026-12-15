@@ -8,6 +8,11 @@ driven by a TypeScript API. AGPL-3.0-or-later.
 - Transport with seek and loops.
 - Swaps that land on a bar (or phrase) line with an equal-power crossfade; nothing sounds early.
 - Sampler voices, pitched in semitones (EMPI's sampler area builds on these).
+- SuperCollider in the engine: scsynth (SuperSonic 0.66.0, vendored in `supersonic/`, the same release
+  the Dwell client locks) starts with the engine on the same AudioContext, plays as a live lane, and
+  loads EMPI's own instruments (`synthdefs/`, the renderer's SynthDefs, exported by Empi-House
+  `server/tools/export_synthdefs.js` and compiled with sclang). `engine.empi.play('t_808glide',
+  { note: 40, when: 'next-bar' })` lands on the bar line.
 
 Build and test (Rust stable with the wasm32-unknown-unknown target, Node ≥ 22.13; no npm packages):
 

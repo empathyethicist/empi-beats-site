@@ -53,6 +53,10 @@ pub struct Engine {
     pub out: Vec<f32>,
     /// f64 scratch the host fills (tempo ramps); aligned for f64 by construction.
     pub scratch: Vec<f64>,
+    /// Live input for this block (interleaved stereo), e.g. SuperCollider (SuperSonic) or a mic.
+    pub input: Vec<f32>,
+    /// The lane the live input plays on; it sounds whether or not the transport runs.
+    pub input_lane: Option<usize>,
 }
 
 #[inline]
@@ -61,7 +65,7 @@ fn eq_power(x: f32) -> (f32, f32) { let a = x.clamp(0.0, 1.0) * core::f32::const
 impl Engine {
     pub fn new(sr: f64) -> Self {
         Engine { sr, buffers: Vec::new(), lanes: Vec::new(), tempo: TempoMap::new(120.0, &[]), frame: 0, playing: false,
-            loop_range: None, swaps: Vec::new(), fading: Vec::new(), voices: Vec::new(), out: vec![0.0; 2 * 128], scratch: Vec::new() }
+            loop_range: None, swaps: Vec::new(), fading: Vec::new(), voices: Vec::new(), out: vec![0.0; 2 * 128], scratch: Vec::new(), input: Vec::new(), input_lane: None }
     }
 
     pub fn add_buffer(&mut self, frames: usize) -> usize { self.buffers.push(Buffer { data: vec![0.0; frames * 2], frames }); self.buffers.len() - 1 }
@@ -141,6 +145,7 @@ impl Engine {
                     l += s(0) * env * v.gain; r += s(1) * env * v.gain;
                     v.pos += v.rate; v.age += 1;
                 }
+                if self.input_lane == Some(li) && 2 * k + 1 < self.input.len() { l += self.input[2 * k]; r += self.input[2 * k + 1]; }
                 l *= lane.gain; r *= lane.gain;
                 let m = l.abs().max(r.abs()); if m > peak[li] { peak[li] = m; } sq[li] += 0.5 * (l * l + r * r);
                 if audible { ol += l; or += r; }
@@ -212,6 +217,17 @@ mod tests {
         let l = e.add_lane(); e.lanes[l].clips.push(Clip { buf: b, start: 0, offset: 0, len: 1000, gain: 1.0, fade_in: 0, fade_out: 0 });
         e.loop_range = Some((100, 200)); e.seek(150); e.playing = true; e.process(100);
         assert_eq!(e.frame, 150, "50 frames to the end, wrap to 100, 50 more");
+    }
+
+    #[test]
+    fn live_input_plays_on_its_lane_even_when_stopped() {
+        let mut e = Engine::new(48000.0);
+        let a = e.add_lane(); let b = e.add_lane();
+        e.input_lane = Some(b); e.input = vec![0.25; 2 * 8];
+        e.process(8);
+        assert_eq!(e.out[0], 0.25);
+        assert!((e.lanes[b].peak - 0.25).abs() < 1e-6 && e.lanes[a].peak == 0.0);
+        e.lanes[b].mute = true; e.process(8); assert_eq!(e.out[0], 0.0, "mute applies to live input");
     }
 
     #[test]

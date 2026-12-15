@@ -12,8 +12,11 @@ export class StudioEngine {
   private lanes = 0;
   private asks = new Map<number, (frame: number) => void>();
   private nextAsk = 1;
+  private whens = new Map<number, (w: { bar: number; at: number | null }) => void>();
   state: EngineState = { frame: 0, seconds: 0, meters: [] };
   onState: ((s: EngineState) => void) | null = null;
+  /** EMPI's SuperCollider instruments (see supercollider.ts), running in this engine. */
+  empi: import('./supercollider.ts').EmpiInstruments | null = null;
 
   private constructor(ctx: AudioContext, node: AudioWorkletNode) {
     this.ctx = ctx; this.node = node;
@@ -24,17 +27,28 @@ export class StudioEngine {
         for (let i = 0; i < m.meters.length; i += 2) meters.push({ peak: m.meters[i], rms: m.meters[i + 1] });
         this.state = { frame: m.frame, seconds: m.frame / ctx.sampleRate, meters };
         if (this.onState) this.onState(this.state);
-      } else if (m.op === 'swapped') { const f = this.asks.get(m.ask); this.asks.delete(m.ask); if (f) f(m.at); }
+      } else if (m.op === 'when') { const f = this.whens.get(m.ask); this.whens.delete(m.ask); if (f) f({ bar: m.bar, at: m.at }); }
+      else if (m.op === 'swapped') { const f = this.asks.get(m.ask); this.asks.delete(m.ask); if (f) f(m.at); }
     };
   }
 
-  /** Start the engine in `ctx`, loading the worklet script and the wasm core from these URLs. */
-  static async create(ctx: AudioContext, base = './engine/'): Promise<StudioEngine> {
-    await ctx.audioWorklet.addModule(`${base}worklet.js`);
-    const module = await WebAssembly.compileStreaming(fetch(`${base}empi_studio_engine.wasm`));
-    const node = new AudioWorkletNode(ctx, 'empi-studio-engine', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { module } });
+  /**
+   * Start the engine in `ctx`. EMPI's SuperCollider instruments start with it (on the same clock, as
+   * a live lane) unless `{ supercollider: false }`; they are then at `engine.empi`.
+   */
+  static async create(ctx: AudioContext, base = './engine/', opts: { supercollider?: boolean } = {}): Promise<StudioEngine> {
+    // One absolute base: imports resolve against the module, fetches against the page.
+    const abs = new URL(base, globalThis.location?.href ?? base).href;
+    await ctx.audioWorklet.addModule(`${abs}worklet.js`);
+    const module = await WebAssembly.compileStreaming(fetch(`${abs}empi_studio_engine.wasm`));
+    const node = new AudioWorkletNode(ctx, 'empi-studio-engine', { numberOfInputs: 1, channelCount: 2, channelCountMode: 'explicit', outputChannelCount: [2], processorOptions: { module } });
     node.connect(ctx.destination);
-    return new StudioEngine(ctx, node);
+    const engine = new StudioEngine(ctx, node);
+    if (opts.supercollider !== false) {
+      const { EmpiInstruments } = await import(`${abs}supercollider.js`);
+      engine.empi = await EmpiInstruments.start(engine, abs);
+    }
+    return engine;
   }
 
   /** Decode and load audio; returns a buffer id. The engine resamples nothing: decode at ctx's rate. */
@@ -70,6 +84,20 @@ export class StudioEngine {
       this.asks.set(ask, (frame) => done(frame / this.ctx.sampleRate));
       this.node.port.postMessage({ op: 'swap', lane, everyBars, xfade: Math.round(xfadeSec * this.ctx.sampleRate), clip, ask });
     });
+  }
+
+  /** A live source (SuperCollider, a mic) becomes a lane: mixed, metered, muted and soloed like the rest. */
+  live(source: AudioNode): number {
+    const lane = this.addLane();
+    this.node.port.postMessage({ op: 'input', lane });
+    source.connect(this.node);
+    return lane;
+  }
+
+  /** When a bar plays (AudioContext seconds): a given bar, or the next one on a multiple of `every`. */
+  when(opts: { bar?: number; every?: number } = {}): Promise<{ bar: number; at: number | null }> {
+    const ask = this.nextAsk++;
+    return new Promise((done) => { this.whens.set(ask, done); this.node.port.postMessage({ op: 'when', ask, ...opts }); });
   }
 
   /** Play a sampler voice now on a lane, pitched in semitones. */

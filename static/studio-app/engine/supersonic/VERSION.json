@@ -1,0 +1,3 @@
+{ "supersonic-scsynth": { "version": "0.66.0", "license": "MIT", "integrity": "sha512-GoMr2EWVYXaVr7p9DjUP7k7…", "source": "Empi-House dwell/package-lock.json" },
+  "supersonic-scsynth-core": { "version": "0.66.0", "license": "GPL-3.0-or-later", "integrity": "sha512-VKPdjIoD41slYcc4kntKAAIq+sMLwf4nYcN20fSd…", "published": "2026-03-25" },
+  "note": "Vendored for the EMPI Studio Engine (AGPL-3.0-or-later). Same release as the Dwell client's locked supersonic-scsynth. Upgrade both together." }

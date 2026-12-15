@@ -120,3 +120,27 @@ pub unsafe extern "C" fn ese_trigger(e: *mut Engine, buf: u32, lane: u32, semito
 /// `e` must be a live engine.
 #[no_mangle]
 pub unsafe extern "C" fn ese_process(e: *mut Engine, n: u32) -> *const f32 { eng(e).process(n as usize); eng(e).out.as_ptr() }
+
+/// Live-input staging for the next `ese_process` of `n` frames (interleaved stereo); fill, then process.
+/// # Safety
+/// `e` must be a live engine.
+#[no_mangle]
+pub unsafe extern "C" fn ese_input_ptr(e: *mut Engine, n: u32) -> *mut f32 { let i = &mut eng(e).input; i.clear(); i.resize(2 * n as usize, 0.0); i.as_mut_ptr() }
+
+/// Route live input to `lane`; a negative lane turns live input off.
+/// # Safety
+/// `e` must be a live engine and `lane` valid.
+#[no_mangle]
+pub unsafe extern "C" fn ese_input_lane(e: *mut Engine, lane: i32) { eng(e).input_lane = if lane < 0 { None } else { Some(lane as usize) }; }
+
+/// Transport frame where a 1-based bar starts on the tempo map.
+/// # Safety
+/// `e` must be a live engine.
+#[no_mangle]
+pub unsafe extern "C" fn ese_frame_of_bar(e: *mut Engine, bar: f64) -> f64 { let en = eng(e); en.tempo.frame_of_bar(bar, en.sr) as f64 }
+
+/// The next bar (1-based) at or after the transport position, on a multiple of `every` bars.
+/// # Safety
+/// `e` must be a live engine.
+#[no_mangle]
+pub unsafe extern "C" fn ese_next_bar(e: *mut Engine, every: f64) -> f64 { let en = eng(e); en.tempo.next_boundary(en.frame, en.sr, every) }

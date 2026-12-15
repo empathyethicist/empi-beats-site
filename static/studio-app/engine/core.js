@@ -21,6 +21,10 @@
                                                                                                                                                      
                                                                                                                                           
                                             
+                                              
+                                                
+                                                   
+                                                 
  
 
 /** A clip on a lane, in frames at the engine's sample rate. */
@@ -80,6 +84,18 @@ export class EngineCore {
   }
 
   meter(lane        )                                { return { peak: this.x.ese_meter(this.e, lane, 0), rms: this.x.ese_meter(this.e, lane, 1) }; }
+
+  /** Route live input (SuperCollider, a mic) to a lane; -1 turns it off. */
+  inputLane(lane        )       { this.x.ese_input_lane(this.e, lane); }
+
+  /** Stage `n` frames of live input (left, right) for the next `process`. */
+  input(left              , right              , n        )       {
+    const v = new Float32Array(this.x.memory.buffer, this.x.ese_input_ptr(this.e, n), n * 2);
+    for (let i = 0; i < n; i++) { v[2 * i] = left[i] ?? 0; v[2 * i + 1] = right[i] ?? 0; }
+  }
+
+  frameOfBar(bar        )         { return this.x.ese_frame_of_bar(this.e, bar); }
+  nextBar(every = 1)         { return this.x.ese_next_bar(this.e, every); }
 
   /** Render `n` frames; returns an interleaved stereo view (valid until the next call). */
   process(n        )               { return new Float32Array(this.x.memory.buffer, this.x.ese_process(this.e, n), n * 2); }
