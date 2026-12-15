@@ -2,6 +2,8 @@
 //! at bar boundaries with crossfades, and sampler voices. `process` renders one block (the
 //! AudioWorklet asks for 128 frames at a time) into stereo output; everything is deterministic.
 
+use crate::dsp::{Delay, Reverb};
+use crate::mix::{self, Strip};
 use crate::tempo::TempoMap;
 
 /// Audio the engine plays: interleaved stereo f32 at the engine's sample rate.
@@ -29,6 +31,8 @@ pub struct Lane {
     pub solo: bool,
     pub peak: f32,
     pub rms: f32,
+    /// The lane's channel strip (EQ, compressor, drive, duck, pan, sends).
+    pub strip: Strip,
 }
 
 /// A pending swap: from `at` the lane's clips become `clips`, the old fading out and the new in over
@@ -57,7 +61,18 @@ pub struct Engine {
     pub input: Vec<f32>,
     /// The lane the live input plays on; it sounds whether or not the transport runs.
     pub input_lane: Option<usize>,
+    /// The master bus strip, and the reverb and delay returns with their effects.
+    pub master: Strip,
+    pub fx: [Strip; 2],
+    reverb: Reverb,
+    delay: Delay,
+    pub master_peak: f32,
 }
+
+/// Strip addresses: a lane index, or one of these.
+pub const MASTER: i32 = -1;
+pub const REVERB: i32 = -2;
+pub const DELAY: i32 = -3;
 
 #[inline]
 fn eq_power(x: f32) -> (f32, f32) { let a = x.clamp(0.0, 1.0) * core::f32::consts::FRAC_PI_2; (a.cos(), a.sin()) }
@@ -65,11 +80,12 @@ fn eq_power(x: f32) -> (f32, f32) { let a = x.clamp(0.0, 1.0) * core::f32::const
 impl Engine {
     pub fn new(sr: f64) -> Self {
         Engine { sr, buffers: Vec::new(), lanes: Vec::new(), tempo: TempoMap::new(120.0, &[]), frame: 0, playing: false,
-            loop_range: None, swaps: Vec::new(), fading: Vec::new(), voices: Vec::new(), out: vec![0.0; 2 * 128], scratch: Vec::new(), input: Vec::new(), input_lane: None }
+            loop_range: None, swaps: Vec::new(), fading: Vec::new(), voices: Vec::new(), out: vec![0.0; 2 * 128], scratch: Vec::new(), input: Vec::new(), input_lane: None,
+            master: Strip::new(sr as f32), fx: [Strip::new(sr as f32), Strip::new(sr as f32)], reverb: Reverb::new(sr as f32), delay: Delay::new(sr as f32), master_peak: 0.0 }
     }
 
     pub fn add_buffer(&mut self, frames: usize) -> usize { self.buffers.push(Buffer { data: vec![0.0; frames * 2], frames }); self.buffers.len() - 1 }
-    pub fn add_lane(&mut self) -> usize { self.lanes.push(Lane { clips: Vec::new(), gain: 1.0, mute: false, solo: false, peak: 0.0, rms: 0.0 }); self.lanes.len() - 1 }
+    pub fn add_lane(&mut self) -> usize { self.lanes.push(Lane { clips: Vec::new(), gain: 1.0, mute: false, solo: false, peak: 0.0, rms: 0.0, strip: Strip::new(self.sr as f32) }); self.lanes.len() - 1 }
 
     pub fn seek(&mut self, frame: u64) { self.frame = frame; self.voices.clear(); }
 
@@ -85,6 +101,18 @@ impl Engine {
     pub fn trigger(&mut self, buf: usize, lane: usize, semitones: f64, gain: f32, attack: u64, hold: u64, release: u64) {
         let rate = 2f64.powf(semitones / 12.0);
         self.voices.push(Voice { buf, pos: 0.0, rate, gain, lane, age: 0, attack, release_at: attack + hold, release, alive: true });
+    }
+
+    /// The strip at an address (lane index, MASTER, REVERB, DELAY).
+    pub fn strip(&mut self, at: i32) -> Option<&mut Strip> {
+        match at { MASTER => Some(&mut self.master), REVERB => Some(&mut self.fx[0]), DELAY => Some(&mut self.fx[1]), i if i >= 0 => self.lanes.get_mut(i as usize).map(|l| &mut l.strip), _ => None }
+    }
+
+    /// Set a mix parameter on a strip; the effect settings on the returns also reach their effect.
+    pub fn set_param(&mut self, at: i32, id: usize, v: f32) {
+        if let Some(st) = self.strip(at) { st.set(id, v); }
+        if at == REVERB { self.reverb.size = self.fx[0].p[mix::REVERB_SIZE]; self.reverb.damp = self.fx[0].p[mix::REVERB_DAMP]; }
+        if at == DELAY { self.delay.feedback = self.fx[1].p[mix::DELAY_FEEDBACK]; let hz = self.fx[1].p[mix::DELAY_TONE_HZ]; self.delay.set_tone(hz, self.sr as f32); }
     }
 
     fn clip_sample(&self, c: &Clip, t: u64) -> (f32, f32) {
@@ -104,7 +132,10 @@ impl Engine {
         for v in self.out[..2 * n].iter_mut() { *v = 0.0; }
         let any_solo = self.lanes.iter().any(|l| l.solo);
         let nl = self.lanes.len();
-        let mut peak = vec![0.0f32; nl]; let mut sq = vec![0.0f32; nl];
+        let mut peak = vec![0.0f32; nl]; let mut sq = vec![0.0f32; nl]; let mut mpeak = 0.0f32;
+        // The delay follows the tempo map: its time in beats at the current tempo.
+        let bpm = self.tempo.bpm_at_beat(self.tempo.beat_at_sec(self.frame as f64 / self.sr));
+        self.delay.frames = (self.fx[1].p[mix::DELAY_BEATS] as f64 * 60.0 / bpm * self.sr) as f32;
         for k in 0..n {
             // Swaps that reach their boundary take effect on this exact frame.
             if self.playing {
@@ -119,7 +150,7 @@ impl Engine {
                 }
                 self.fading.retain(|f| t < f.3);
             }
-            let (mut ol, mut or) = (0.0f32, 0.0f32);
+            let (mut ol, mut or) = (0.0f32, 0.0f32); let (mut srv, mut sdl) = (0.0f32, 0.0f32);
             for li in 0..nl {
                 let lane = &self.lanes[li];
                 let audible = if any_solo { lane.solo } else { !lane.mute };
@@ -146,17 +177,26 @@ impl Engine {
                     v.pos += v.rate; v.age += 1;
                 }
                 if self.input_lane == Some(li) && 2 * k + 1 < self.input.len() { l += self.input[2 * k]; r += self.input[2 * k + 1]; }
-                l *= lane.gain; r *= lane.gain;
+                let trim = lane.gain;
+                let key = lane.strip.duck_key().and_then(|kl| self.lanes.get(kl)).map(|kl| kl.strip.key.env).unwrap_or(0.0);
+                let (l, r, rv, dl) = self.lanes[li].strip.run(l * trim, r * trim, key);
                 let m = l.abs().max(r.abs()); if m > peak[li] { peak[li] = m; } sq[li] += 0.5 * (l * l + r * r);
-                if audible { ol += l; or += r; }
+                if audible { ol += l; or += r; srv += rv; sdl += dl; }
             }
-            self.out[2 * k] = ol; self.out[2 * k + 1] = or;
+            let (rl, rr) = self.reverb.run(srv, srv);
+            let (al, ar, _, _) = self.fx[0].run(rl, rr, 0.0);
+            let (dl, dr) = self.delay.run(sdl, sdl);
+            let (bl, br, _, _) = self.fx[1].run(dl, dr, 0.0);
+            let (ml, mr, _, _) = self.master.run(ol + al + bl, or + ar + br, 0.0);
+            mpeak = mpeak.max(ml.abs().max(mr.abs()));
+            self.out[2 * k] = ml; self.out[2 * k + 1] = mr;
             if self.playing {
                 self.frame += 1;
                 if let Some((a, b)) = self.loop_range { if self.frame >= b { self.frame = a; } }
             }
         }
         self.voices.retain(|v| v.alive);
+        self.master_peak = mpeak;
         for li in 0..nl { let l = &mut self.lanes[li]; l.peak = peak[li]; l.rms = (sq[li] / n.max(1) as f32).sqrt(); }
     }
 }
@@ -228,6 +268,35 @@ mod tests {
         assert_eq!(e.out[0], 0.25);
         assert!((e.lanes[b].peak - 0.25).abs() < 1e-6 && e.lanes[a].peak == 0.0);
         e.lanes[b].mute = true; e.process(8); assert_eq!(e.out[0], 0.0, "mute applies to live input");
+    }
+
+    #[test]
+    fn the_mix_strip_master_and_sidechain() {
+        let (mut e, b) = engine_with_click(48000.0);
+        let kick = e.add_lane(); let bass = e.add_lane();
+        for l in [kick, bass] { e.lanes[l].clips.push(Clip { buf: b, start: 0, len: 1000, gain: 0.5, offset: 0, fade_in: 0, fade_out: 0 }); }
+        e.playing = true; e.process(400);
+        assert!((e.out[2 * 399] - 1.0).abs() < 1e-3, "flat strips sum at unity");
+        e.set_param(bass as i32, mix::DUCK_KEY, kick as f32); e.set_param(bass as i32, mix::DUCK_DB, 12.0);
+        e.process(400);
+        assert!(e.out[2 * 399] < 0.75, "the bass ducks under the kick");
+        e.set_param(MASTER, mix::CLIP_ON, 1.0); e.set_param(MASTER, mix::CLIP_DB, -6.0); e.set_param(MASTER, mix::GAIN_DB, 12.0);
+        e.process(199);
+        assert!(e.out[2 * 198] <= crate::dsp::db(-6.0) + 1e-4 && e.master_peak <= crate::dsp::db(-6.0) + 1e-4, "the master clipper holds its ceiling");
+    }
+
+    #[test]
+    fn sends_reach_the_reverb_and_a_tempo_synced_delay() {
+        let mut e = Engine::new(1000.0); // 120 bpm: a beat is 500 frames
+        let b = e.add_buffer(10); for i in 0..10 { e.buffers[b].data[2 * i] = 1.0; e.buffers[b].data[2 * i + 1] = 1.0; }
+        let l = e.add_lane(); e.lanes[l].clips.push(Clip { buf: b, start: 100, len: 1, gain: 1.0, offset: 0, fade_in: 0, fade_out: 0 });
+        e.set_param(l as i32, mix::SEND_DELAY, 1.0); e.set_param(DELAY, mix::DELAY_BEATS, 1.0); e.set_param(DELAY, mix::DELAY_FEEDBACK, 0.0);
+        e.playing = true; let mut out = Vec::new();
+        for _ in 0..8 { e.process(100); out.extend(e.out[..200].iter().step_by(2).copied()); }
+        assert!(out[100] > 0.9, "the dry hit");
+        assert!(out[101..599].iter().all(|v| v.abs() < 1e-6), "silence until the echo");
+        let echo = (598..603).map(|i| out[i]).fold(0.0f32, f32::max);
+        assert!(echo > 0.9, "the echo one beat (500 frames) after the hit");
     }
 
     #[test]

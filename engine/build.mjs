@@ -21,7 +21,8 @@ const unmodule = (s) => s.replace(/^export /gm, '').replace(/^import .*$/gm, '')
 const header = '// EMPI Studio Engine (AGPL-3.0-or-later). Built from engine/ts by engine/build.mjs; edit the .ts sources.\n';
 // The worklet is one classic module: the core, then the processor.
 writeFileSync(join(out, 'worklet.js'), header + unmodule(strip('core.ts')) + '\n' + unmodule(strip('worklet.ts')));
-writeFileSync(join(out, 'engine.js'), header + strip('engine.ts').replace(/^import type .*$/gm, ''));
+writeFileSync(join(out, 'engine.js'), header + strip('engine.ts').replace(/^import type .*$/gm, '').replace("from './mixspec.ts'", "from './mixspec.js'"));
+writeFileSync(join(out, 'mixspec.js'), header + strip('mixspec.ts'));
 writeFileSync(join(out, 'core.js'), header + strip('core.ts'));
 writeFileSync(join(out, 'supercollider.js'), header + strip('supercollider.ts').replace(/^import type .*$/gm, ''));
 console.log(`built → ${out}`);

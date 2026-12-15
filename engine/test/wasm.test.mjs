@@ -43,3 +43,14 @@ test('meters report per lane', () => {
   e.addClip(l, { buf: b, start: 0, len: 1000 }); e.play(true); e.process(128);
   assert.ok(Math.abs(e.meter(l).peak - 0.25) < 1e-6);
 });
+
+test('mix settings by name reach the strip: the master clipper holds its ceiling', async () => {
+  const { PARAM, toParams, MASTER } = await import(join(out, 'mixspec.js'));
+  const e = make(); const b = e.addBuffer(tone(2000, 0.9)); const l = e.addLane();
+  e.addClip(l, { buf: b, start: 0, len: 2000 }); e.play(true);
+  for (const [id, v] of toParams({ clip: true, clipDb: -6, gainDb: 12 }, () => undefined)) e.param(MASTER, id, v);
+  e.process(1024); const s = e.process(256);
+  assert.ok(Math.max(...s) <= Math.pow(10, -6 / 20) + 1e-4);
+  assert.equal(PARAM.duckKey, 18);
+  assert.throws(() => toParams({ loudness: 3 }, () => 0), /no mix setting loudness/);
+});

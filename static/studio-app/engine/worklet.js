@@ -25,6 +25,8 @@
                                                 
                                                    
                                                  
+                                                                    
+                                                                
  
 
 /** A clip on a lane, in frames at the engine's sample rate. */
@@ -94,6 +96,12 @@ class EngineCore {
     for (let i = 0; i < n; i++) { v[2 * i] = left[i] ?? 0; v[2 * i + 1] = right[i] ?? 0; }
   }
 
+  /** Set mix parameter `id` on a strip: a lane index, -1 master, -2 reverb, -3 delay. */
+  param(at        , id        , value        )       { this.x.ese_param(this.e, at, id, value); }
+  /** Compressor gain reduction (dB) on a strip. */
+  reduction(at        )         { return this.x.ese_strip_meter(this.e, at, 0); }
+  get masterPeak()         { return this.x.ese_strip_meter(this.e, -1, 1); }
+
   frameOfBar(bar        )         { return this.x.ese_frame_of_bar(this.e, bar); }
   nextBar(every = 1)         { return this.x.ese_next_bar(this.e, every); }
 
@@ -124,6 +132,7 @@ class EngineCore {
                                                                                                
                                                                                  
                                  
+                                                         
                                                               
 
 const SILENT = new Float32Array(0);
@@ -154,6 +163,7 @@ class StudioProcessor extends AudioWorkletProcessor {
       case 'loop': core.loop(c.start, c.end); break;
       case 'swap': this.port.postMessage({ op: 'swapped', ask: c.ask, at: core.swap(c.lane, c.everyBars, c.xfade, { ...c.clip, buf: this.ids.get(c.clip.buf) ?? 0 }) }); break;
       case 'input': core.inputLane(c.lane); break;
+      case 'params': for (const [id, v] of c.set) core.param(c.at, id, v); break;
       case 'when': {
         // When a bar plays, in AudioContext time: this block's start plus the frames until it. While
         // stopped, nothing is scheduled to the bar (null).
@@ -175,8 +185,9 @@ class StudioProcessor extends AudioWorkletProcessor {
     for (let i = 0; i < n; i++) { l[i] = s[2 * i]; r[i] = s[2 * i + 1]; }
     if (++this.blocks % REPORT_EVERY === 0) {
       const meters           = [];
-      for (let i = 0; i < this.core.laneCount; i++) { const m = this.core.meter(i); meters.push(m.peak, m.rms); }
-      this.port.postMessage({ op: 'state', frame: this.core.frame, meters });
+      const gr           = [];
+      for (let i = 0; i < this.core.laneCount; i++) { const m = this.core.meter(i); meters.push(m.peak, m.rms); gr.push(this.core.reduction(i)); }
+      this.port.postMessage({ op: 'state', frame: this.core.frame, meters, gr, master: { peak: this.core.masterPeak, gr: this.core.reduction(-1) } });
     }
     return true;
   }

@@ -5,7 +5,9 @@
 //!
 //! Licence: AGPL-3.0-or-later (the Studio is open source).
 
+pub mod dsp;
 pub mod engine;
+pub mod mix;
 pub mod tempo;
 
 use engine::{Clip, Engine};
@@ -144,3 +146,19 @@ pub unsafe extern "C" fn ese_frame_of_bar(e: *mut Engine, bar: f64) -> f64 { let
 /// `e` must be a live engine.
 #[no_mangle]
 pub unsafe extern "C" fn ese_next_bar(e: *mut Engine, every: f64) -> f64 { let en = eng(e); en.tempo.next_boundary(en.frame, en.sr, every) }
+
+/// Set mix parameter `id` (see mix.rs) on a strip: a lane index, -1 master, -2 reverb, -3 delay.
+/// # Safety
+/// `e` must be a live engine.
+#[no_mangle]
+pub unsafe extern "C" fn ese_param(e: *mut Engine, at: i32, id: u32, value: f32) { eng(e).set_param(at, id as usize, value); }
+
+/// Compressor gain reduction (dB) on a strip, and the master's peak over the last block (at = -1, which = 1).
+/// # Safety
+/// `e` must be a live engine.
+#[no_mangle]
+pub unsafe extern "C" fn ese_strip_meter(e: *mut Engine, at: i32, which: u32) -> f32 {
+    let en = eng(e);
+    if at == engine::MASTER && which == 1 { return en.master_peak; }
+    en.strip(at).map(|s| s.reduction_db()).unwrap_or(0.0)
+}

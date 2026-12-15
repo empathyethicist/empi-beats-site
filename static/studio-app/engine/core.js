@@ -25,6 +25,8 @@
                                                 
                                                    
                                                  
+                                                                    
+                                                                
  
 
 /** A clip on a lane, in frames at the engine's sample rate. */
@@ -93,6 +95,12 @@ export class EngineCore {
     const v = new Float32Array(this.x.memory.buffer, this.x.ese_input_ptr(this.e, n), n * 2);
     for (let i = 0; i < n; i++) { v[2 * i] = left[i] ?? 0; v[2 * i + 1] = right[i] ?? 0; }
   }
+
+  /** Set mix parameter `id` on a strip: a lane index, -1 master, -2 reverb, -3 delay. */
+  param(at        , id        , value        )       { this.x.ese_param(this.e, at, id, value); }
+  /** Compressor gain reduction (dB) on a strip. */
+  reduction(at        )         { return this.x.ese_strip_meter(this.e, at, 0); }
+  get masterPeak()         { return this.x.ese_strip_meter(this.e, -1, 1); }
 
   frameOfBar(bar        )         { return this.x.ese_frame_of_bar(this.e, bar); }
   nextBar(every = 1)         { return this.x.ese_next_bar(this.e, every); }

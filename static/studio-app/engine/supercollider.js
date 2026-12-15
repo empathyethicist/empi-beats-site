@@ -37,7 +37,7 @@ export class EmpiInstruments {
     const mod = (await import(`${base}supersonic/supersonic.js`))                    ;
     const sonic = new mod.SuperSonic({ baseURL: `${base}supersonic/`, audioContext: engine.ctx, autoConnect: false, mode: 'postMessage' });
     await sonic.init();
-    const lane = engine.live(sonic.node .input);
+    const lane = engine.live(sonic.node .input, 'empi');
     const manifest = await (await fetch(`${base}synthdefs/manifest.json`)).json();
     const instruments = new Map                    ();
     await Promise.all(manifest.synthdefs.map(async (d            ) => {

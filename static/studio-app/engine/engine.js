@@ -3,8 +3,10 @@
 // AudioWorklet and drives it with messages; the audio thread does all the work, sample-accurately.
 
                                                     
+import { toParams, MASTER, REVERB, DELAY } from './mixspec.js';
+                                                   
 
-                                                                                                        
+                                                                                                                                                          
 
 export class StudioEngine {
            ctx              ;
@@ -14,7 +16,9 @@ export class StudioEngine {
           asks = new Map                                 ();
           nextAsk = 1;
           whens = new Map                                                         ();
-  state              = { frame: 0, seconds: 0, meters: [] };
+  state              = { frame: 0, seconds: 0, meters: [], master: { peak: 0, gr: 0 } };
+  /** Lane names, so a mix spec can address lanes by name. */
+           laneNames = new Map                ();
   onState                                    = null;
   /** EMPI's SuperCollider instruments (see supercollider.ts), running in this engine. */
   empi                                                      = null;
@@ -25,8 +29,8 @@ export class StudioEngine {
       const m = ev.data;
       if (m.op === 'state') {
         const meters = [];
-        for (let i = 0; i < m.meters.length; i += 2) meters.push({ peak: m.meters[i], rms: m.meters[i + 1] });
-        this.state = { frame: m.frame, seconds: m.frame / ctx.sampleRate, meters };
+        for (let i = 0; i < m.meters.length; i += 2) meters.push({ peak: m.meters[i], rms: m.meters[i + 1], gr: m.gr[i / 2] });
+        this.state = { frame: m.frame, seconds: m.frame / ctx.sampleRate, meters, master: m.master };
         if (this.onState) this.onState(this.state);
       } else if (m.op === 'when') { const f = this.whens.get(m.ask); this.whens.delete(m.ask); if (f) f({ bar: m.bar, at: m.at }); }
       else if (m.op === 'swapped') { const f = this.asks.get(m.ask); this.asks.delete(m.ask); if (f) f(m.at); }
@@ -67,7 +71,22 @@ export class StudioEngine {
     return { id, frames: n };
   }
 
-  addLane()         { this.node.port.postMessage({ op: 'lane' }); return this.lanes++; }
+  /** Add a lane; a name lets mix specs and EMPI address it (kick, bass, …). */
+  addLane(name         )         { this.node.port.postMessage({ op: 'lane' }); const i = this.lanes++; if (name) this.laneNames.set(name, i); return i; }
+
+  /** Set channel-strip settings on a lane (by name or index), or on 'master', 'reverb' or 'delay'. */
+  strip(target                 , settings       )       {
+    const at = typeof target === 'number' ? target : target === 'master' ? MASTER : target === 'reverb' ? REVERB : target === 'delay' ? DELAY : this.laneNames.get(target);
+    if (at === undefined) throw new Error(`no lane ${target}`);
+    this.node.port.postMessage({ op: 'params', at, set: toParams(settings, (n) => this.laneNames.get(n)) });
+  }
+
+  /** Apply a whole mix (empi_mix_v1): lanes by name, the returns and the master. */
+  applyMix(spec         )       {
+    if (spec.schema !== 'empi_mix_v1') throw new Error(`unknown mix schema ${spec.schema}`);
+    for (const [name, s] of Object.entries(spec.lanes ?? {})) if (this.laneNames.has(name)) this.strip(name, s);
+    for (const t of ['reverb', 'delay', 'master']         ) if (spec[t]) this.strip(t, spec[t] );
+  }
   addClip(lane        , clip          )       { this.node.port.postMessage({ op: 'clip', lane, clip }); }
   mix(lane        , gain        , mute = false, solo = false)       { this.node.port.postMessage({ op: 'mix', lane, gain, mute, solo }); }
   tempo(bpm        , ramps             = [])       { this.node.port.postMessage({ op: 'tempo', bpm, ramps }); }
@@ -88,8 +107,8 @@ export class StudioEngine {
   }
 
   /** A live source (SuperCollider, a mic) becomes a lane: mixed, metered, muted and soloed like the rest. */
-  live(source           )         {
-    const lane = this.addLane();
+  live(source           , name = 'live')         {
+    const lane = this.addLane(name);
     this.node.port.postMessage({ op: 'input', lane });
     source.connect(this.node);
     return lane;
