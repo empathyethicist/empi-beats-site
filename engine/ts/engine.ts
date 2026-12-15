@@ -128,6 +128,12 @@ export class StudioEngine {
     return loadPlugin(this, url, this.base, opts);
   }
 
+  /** Join an Ableton Link session through the EMPI Link bridge: follow (or lead) its tempo and beat. */
+  async link(url = 'ws://127.0.0.1:20809') {
+    const { LinkFollower } = await import(`${this.base}link.js`);
+    return new LinkFollower(this, url);
+  }
+
   /** When a bar plays (AudioContext seconds): a given bar, or the next one on a multiple of `every`. */
   when(opts: { bar?: number; every?: number } = {}): Promise<{ bar: number; at: number | null }> {
     const ask = this.nextAsk++;

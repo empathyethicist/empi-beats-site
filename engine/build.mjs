@@ -26,6 +26,7 @@ writeFileSync(join(out, 'mixspec.js'), header + strip('mixspec.ts'));
 const esm = (f) => header + strip(f).replace(/^import type .*$/gm, '').replace(/from '\.\/(\w+)\.ts'/g, "from './$1.js'");
 writeFileSync(join(out, 'offline.js'), esm('offline.ts'));
 writeFileSync(join(out, 'plugins.js'), esm('plugins.ts'));
+writeFileSync(join(out, 'link.js'), esm('link.ts'));
 writeFileSync(join(out, 'core.js'), header + strip('core.ts'));
 writeFileSync(join(out, 'supercollider.js'), header + strip('supercollider.ts').replace(/^import type .*$/gm, ''));
 console.log(`built → ${out}`);
