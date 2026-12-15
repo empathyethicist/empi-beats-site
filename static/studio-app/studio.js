@@ -316,7 +316,7 @@
       const { asks = [] } = await api('/api/asks');
       const n = asks.length; asking = n; mood(); const c = $('#ask-count'); c.textContent = String(n); if (n) c.removeAttribute('data-zero'); else c.setAttribute('data-zero', '');
       if (!n) { list.append(el('li', { class: 'empty', text: 'Nothing waiting. EMPI will ask when it is unsure.' })); return; }
-      for (const a of asks) list.append(a.kind === 'blind_pair' ? blindAsk(a) : a.kind === 'version_pair' ? versionAsk(a) : el('li', { class: 'ask' }, el('p', { text: `${a.genre.replace('_', '-')} ${a.voice}: EMPI could not decide between two sounds.` }), el('a', { class: 'pill', href: '/feed/', text: 'Hear both in the Sound feed' })));
+      for (const a of asks) list.append(a.kind === 'blind_pair' ? blindAsk(a) : a.kind === 'version_pair' ? versionAsk(a) : a.kind === 'sampler_pair' ? samplerAsk(a) : el('li', { class: 'ask' }, el('p', { text: `${a.genre.replace('_', '-')} ${a.voice}: EMPI could not decide between two sounds.` }), el('a', { class: 'pill', href: '/feed/', text: 'Hear both in the Sound feed' })));
     } catch (e) { list.append(el('li', { class: 'state', text: `Could not load what EMPI is asking (${e.message}).` })); }
   }
   function blindAsk(a) {
@@ -343,7 +343,10 @@
   }
 
   // Two versions of a song, blind: the order is random; the names show after you pick.
-  function versionAsk(a) {
+  function samplerAsk(a) {
+    return versionAsk({ song: a.session, title: `${GENRE_NAME[a.genre] || a.genre} ${a.voice}, as it plays or EMPI’s take`, a: a.a, b: a.b }, '/api/sampler-verdict', (v) => ({ session: a.session, first: v[0].id, second: v[1].id }));
+  }
+  function versionAsk(a, endpoint = '/api/version-verdict', bodyOf = (o) => ({ song: a.song, first: o[0].id, second: o[1].id })) {
     const order = crypto.getRandomValues(new Uint8Array(1))[0] & 1 ? [a.a, a.b] : [a.b, a.a];
     const li = el('li', { class: 'ask' }, el('p', { text: `${a.title}: two versions. Which is better?` }));
     const ab = el('div', { class: 'ab' }); const btns = order.map((v, i) => { const b = el('button', { type: 'button', 'aria-pressed': 'false', text: `Play ${i + 1}` }); b.addEventListener('click', () => {
@@ -357,7 +360,7 @@
       b.addEventListener('click', async () => {
         pick.querySelectorAll('button').forEach((x) => { x.disabled = true; });
         try {
-          const r = await api('/api/version-verdict', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ song: a.song, first: order[0].id, second: order[1].id, choice }) });
+          const r = await api(endpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...bodyOf(order), choice }) });
           const kept = r.adopted && r.adopted.kept ? ' EMPI keeps that voicing for the next takes.' : r.adopted && r.adopted.favourites ? ' EMPI keeps that sound as a favourite.' : '';
           out.textContent = `Saved. 1 was ${order[0].label}, 2 was ${order[1].label}.${kept}`; if (askPlayer) askPlayer.pause(); loadAsks();
         } catch (e) { out.textContent = `Not saved (${e.message}).`; pick.querySelectorAll('button').forEach((x) => { x.disabled = false; }); }
@@ -365,6 +368,43 @@
       pick.append(b);
     }
     li.append(ab, pick, out); return li;
+  }
+
+  // EMPI's sampler: its sessions, newest first, each with what it kept and why, and clips in context.
+  const GENRE_NAME = { boom_bap: 'Boom-bap', trap: 'Trap', house: 'House', rnb: 'R&B', dnb: 'Drum & bass' };
+  let samplerPlayer = null;
+  function samplerPlay(src, btn, segments, best) {
+    if (samplerPlayer && samplerPlayer.dataset.src === src && !samplerPlayer.paused) { samplerPlayer.pause(); btn.setAttribute('aria-pressed', 'false'); $('#sampler-now').textContent = ''; return; }
+    stop(); if (askPlayer) askPlayer.pause(); if (samplerPlayer) samplerPlayer.pause();
+    $('#sampler-list').querySelectorAll('button[aria-pressed]').forEach((x) => x.setAttribute('aria-pressed', String(x === btn)));
+    const me = new Audio(src); samplerPlayer = me; me.dataset.src = src; me.play().catch(() => {});
+    $('#sampler-now').textContent = '';
+    if (segments) me.addEventListener('timeupdate', () => {
+      if (samplerPlayer !== me || me.paused) return;
+      const t = me.currentTime; const k = segments.findIndex((g) => t >= g.start && t < g.end);
+      if (k >= 0) $('#sampler-now').textContent = `Playing ${k + 1} of ${segments.length}: ${best[k].said} (${best[k].words.join(', ')}).`;
+    });
+    me.addEventListener('ended', () => { btn.setAttribute('aria-pressed', 'false'); if (samplerPlayer === me) $('#sampler-now').textContent = ''; });
+  }
+  async function loadSampler() {
+    const list = $('#sampler-list'); list.replaceChildren();
+    let sessions = [];
+    try { ({ sessions = [] } = await api('/api/sampler')); } catch (e) { list.append(el('li', { class: 'empty', text: `Not loaded (${e.message}).` })); return; }
+    if (!sessions.length) { list.append(el('li', { class: 'empty', text: 'No sampler sessions yet.' })); return; }
+    for (const x of sessions) {
+      const r = x.result; const k = r.kept;
+      const head = `${GENRE_NAME[x.genre] || x.genre} ${x.voice}`;
+      const line = r.decision === 'keep' ? `Kept: ${k.said}.` : r.decision === 'ask' ? `Asks you: ${k.said}.` : 'Let go: nothing it made beat the kit sound.';
+      const li = el('li', { class: 'change' }, el('div', { class: 'bubble' },
+        el('h3', { class: 'jam-h', text: head }), el('p', { text: line }),
+        el('p', { class: 'form-state', text: `Why: ${r.why}. Tried ${x.tried} sounds from ${x.sources.length} source${x.sources.length > 1 ? 's' : ''}; wanted ${x.want.join(', ') || 'the kit'}.` })));
+      const row = el('div', { class: 'pick' });
+      const btn = (label, src, segs) => { const b = el('button', { type: 'button', class: 'pill', 'aria-pressed': 'false', text: label }); b.addEventListener('click', () => samplerPlay(src, b, segs, x.best)); row.append(b); };
+      btn('Before', x.clips.before);
+      if (x.clips.after) btn(r.decision === 'keep' ? 'After' : 'EMPI’s pick', x.clips.after);
+      if (x.clips.tour) btn('What EMPI tried', x.clips.tour.clip, x.clips.tour.segments);
+      li.firstChild.append(row); list.append(li);
+    }
   }
 
   // The versions of the open song, newest first; tap one to open it.
@@ -468,6 +508,8 @@
   $('#jam-load').addEventListener('click', () => S.project && jamSteer('load', S.project.id));
   $('#jam-parts').addEventListener('click', (e) => jamSteer('parts', e.currentTarget.getAttribute('aria-pressed') !== 'true'));
   $('#jam-auto').addEventListener('click', (e) => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', String(on)); jamSteer('auto', on); });
+  $('#open-sampler').addEventListener('click', () => { $('#more').close(); loadSampler(); $('#sampler').showModal(); });
+  $('#sampler').addEventListener('close', () => { if (samplerPlayer) samplerPlayer.pause(); });
   $('#open-versions').addEventListener('click', () => { $('#more').close(); loadVersions(); $('#versions').showModal(); });
   for (const id of ['#mixer', '#zoom']) $(id).addEventListener('click', () => $('#more').close());
   $('#open-asks').addEventListener('click', () => { loadAsks(); $('#asks').showModal(); });

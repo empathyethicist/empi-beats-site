@@ -68,6 +68,7 @@
   <div class="more-list">
     <button class="pill" type="button" id="open-jam" aria-haspopup="dialog">Jam with EMPI</button>
     <button class="pill" type="button" id="open-versions" aria-haspopup="dialog">Versions</button>
+    <button class="pill" type="button" id="open-sampler" aria-haspopup="dialog">EMPI’s sampler</button>
     <button class="pill" type="button" id="open-changes" aria-haspopup="dialog">What EMPI did</button>
     <button class="pill" type="button" id="mixer" aria-pressed="false">Mixer</button>
     <button class="pill" type="button" id="zoom" aria-pressed="false">Zoom in</button>
@@ -103,6 +104,13 @@
   <div class="pick" id="jam-sections" role="group" aria-label="Sections"></div>
   <h3 class="jam-h">What EMPI is about to do</h3>
   <ol class="change-list" id="jam-intents"></ol>
+</dialog>
+
+<dialog id="sampler" class="sheet" aria-labelledby="sampler-h">
+  <div class="sheet-head"><h2 id="sampler-h">EMPI’s sampler</h2><button class="pill" type="button" data-close>Close</button></div>
+  <p class="form-state">EMPI plays its kit sounds on its own: pitch, chop, tone. Each one is rendered and heard again, then kept, asked of you or let go.</p>
+  <p class="form-state" id="sampler-now" aria-live="polite"></p>
+  <ol id="sampler-list" class="change-list"></ol>
 </dialog>
 
 <dialog id="versions" class="sheet" aria-labelledby="versions-h">
