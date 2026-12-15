@@ -317,11 +317,12 @@
   // A sample the acquisition pipeline could not clear alone: one record, what is missing, and the Founder's call.
   // The same card as the blind pairs (one pad, three answers in the thumb row): Not this, Later, heart Use it.
   function sampleCard(a) {
-    const title = `Use this record? ${a.title}`;
+    // A piece EMPI already uses as traditional asks for a check; anything else asks for approval.
+    const title = a.check === 'traditional' ? `Traditional? ${a.title}` : `Use this record? ${a.title}`;
     const card = el('section', { class: 'ask-card', 'aria-label': title });
     const who = (a.people || []).map((p) => `${p.name}${p.died ? ` (died ${p.died})` : ''}`).join(', ');
     const facts = el('p', { class: 'ask-facts', text: [a.label, a.published ? `published ${a.published}` : null, who || null].filter(Boolean).join('. ') });
-    const why = el('p', { class: 'ask-why', text: `EMPI could not clear it alone: ${(a.missing || []).join('; ')}.` });
+    const why = el('p', { class: 'ask-why', text: a.check ? `${(a.missing || []).join('; ').replace(/^./, (c) => c.toUpperCase())}.` : `EMPI could not clear it alone: ${(a.missing || []).join('; ')}.` });
     const pick = (a.why || []).length ? el('p', { class: 'ask-pick', text: `Why EMPI likes it: ${a.why.join('; ').toLowerCase()}.` }) : null;
     const now = el('p', { class: 'ask-now', 'aria-live': 'polite', text: '' });
     const out = el('p', { class: 'form-state ask-out', 'aria-live': 'polite' });
@@ -338,7 +339,8 @@
       answers.querySelectorAll('button').forEach((x) => { x.disabled = true; });
       try {
         await api('/api/sample-decision', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: a.source, source_id: a.source_id, decision }) });
-        out.textContent = decision === 'approve' ? 'Approved. EMPI fetches it on its next dig.' : 'Left out. EMPI will not use it.';
+        out.textContent = a.check ? (decision === 'approve' ? 'Confirmed. EMPI keeps using it.' : 'Withdrawn. EMPI stops using it.')
+          : decision === 'approve' ? 'Approved. EMPI fetches it on its next dig.' : 'Left out. EMPI will not use it.';
         card.dataset.done = ''; askDone(a); next();
       } catch (e) { out.textContent = `Not saved (${e.message}).`; answers.querySelectorAll('button').forEach((x) => { x.disabled = false; }); }
     };
