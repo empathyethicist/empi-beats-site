@@ -49,6 +49,8 @@
     $('#daw').setAttribute('href', `/api/projects/${id}/dawproject`);
     // The master as a 24-bit delivery WAV with its loudness stamped in (EBU Tech 3285 bext v2).
     $('#master-wav').setAttribute('href', `/api/projects/${id}/master.wav`);
+    // The DDEX release message: EMPI Beats as the artist, AI disclosure per role.
+    $('#ddex').setAttribute('href', `/api/projects/${id}/ddex.xml`);
     stop(); S.pos = 0; S.mute.clear(); S.solo.clear(); S.ctx = null; S.nodes = {}; S.draws = []; S.blk = -1;
     const main = $('#main'); main.setAttribute('aria-busy', 'true');
     try {
