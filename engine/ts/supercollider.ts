@@ -50,6 +50,39 @@ export class EmpiInstruments {
   forGenre(base: string, genre: string): string { return this.instruments.has(`${base}_${genre}`) ? `${base}_${genre}` : base; }
 
   /**
+   * Play EMPI's live parts (empi_live_parts_v1: per lane, events in beats) in time with the
+   * transport: a scheduler looks LOOKAHEAD_S ahead every TICK_MS and sends each note as a
+   * timestamped bundle. Seeks re-cue. Returns a stop function.
+   */
+  playParts(parts: { bpm: number; genre: string; lanes: Record<string, { beat: number; def: string; args: Record<string, number> }[]> }, opts: { lanes?: string[] } = {}): () => void {
+    const TICK_MS = 100; const LOOKAHEAD_S = 0.4;
+    const evs = Object.entries(parts.lanes).filter(([l]) => !opts.lanes || opts.lanes.includes(l)).flatMap(([, e]) => e).sort((a, b) => a.beat - b.beat);
+    const beatsPerSec = parts.bpm / 60;
+    let cursor = 0; let lastS = -1; let busy = false;
+    const seekTo = (beat: number) => { cursor = evs.findIndex((e) => e.beat >= beat); if (cursor < 0) cursor = evs.length; };
+    const tick = async () => {
+      if (busy) return; busy = true;
+      try {
+        const s = this.engine.state.seconds; const beatNow = s * beatsPerSec;
+        if (lastS < 0 || s < lastS - 0.05 || s > lastS + 1) seekTo(beatNow); // started, looped back or jumped
+        lastS = s;
+        const until = beatNow + LOOKAHEAD_S * beatsPerSec; const batch = [];
+        while (cursor < evs.length && evs[cursor].beat < until) batch.push(evs[cursor++]);
+        if (!batch.length) return;
+        const ats = await this.engine.whenMany(batch.map((e) => 1 + e.beat / 4));
+        if (!ats) return;
+        batch.forEach((e, i) => {
+          const name = this.forGenre(e.def, parts.genre); if (!this.instruments.has(name)) return;
+          const args: unknown[] = [name, -1, 0, 0]; for (const [k, v] of Object.entries(e.args)) args.push(k, v);
+          this.sonic.sendOSC(this.osc.encodeSingleBundle(this.sonic.initTime + Math.max(ats[i], this.engine.ctx.currentTime), '/s_new', args));
+        });
+      } finally { busy = false; }
+    };
+    const timer = setInterval(tick, TICK_MS); tick();
+    return () => clearInterval(timer);
+  }
+
+  /**
    * Play an instrument. `note` (MIDI) sets `freq`; other controls by name. Returns the AudioContext
    * time it sounds at, or null when asked for a bar while the transport is stopped.
    */

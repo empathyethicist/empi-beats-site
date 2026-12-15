@@ -146,7 +146,8 @@ class EngineCore {
                                                                                  
                                                
                                                          
-                                                              
+                                                             
+                                                    
 
 const SILENT = new Float32Array(0);
 const REPORT_EVERY = 8; // blocks (8 × 128 frames ≈ 21 ms at 48 kHz)
@@ -183,6 +184,12 @@ class StudioProcessor extends AudioWorkletProcessor {
         const bar = c.bar ?? core.nextBar(c.every ?? 1);
         const at = this.playing ? currentTime + (core.frameOfBar(bar) - core.frame) / sampleRate : null;
         this.port.postMessage({ op: 'when', ask: c.ask, bar, at });
+        break;
+      }
+      case 'whenMany': {
+        // Context times for many bar positions at once (live parts are scheduled in batches).
+        const ats = this.playing ? c.bars.map((b) => currentTime + (core.frameOfBar(b) - core.frame) / sampleRate) : null;
+        this.port.postMessage({ op: 'whenMany', ask: c.ask, ats, frame: core.frame });
         break;
       }
       case 'trigger': core.trigger(this.ids.get(c.buf) ?? 0, c.lane, c.semitones, c.gain); break;

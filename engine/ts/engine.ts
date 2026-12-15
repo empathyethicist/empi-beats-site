@@ -37,7 +37,8 @@ export class StudioEngine {
         for (let i = 0; i < m.meters.length; i += 2) meters.push({ peak: m.meters[i], rms: m.meters[i + 1], gr: m.gr[i / 2] });
         this.state = { frame: m.frame, seconds: m.frame / ctx.sampleRate, meters, master: m.master };
         if (this.onState) this.onState(this.state);
-      } else if (m.op === 'when') { const f = this.whens.get(m.ask); this.whens.delete(m.ask); if (f) f({ bar: m.bar, at: m.at }); }
+      } else if (m.op === 'whenMany') { const f = this.whens.get(m.ask); this.whens.delete(m.ask); if (f) f({ bar: 0, at: null, ats: m.ats } as never); }
+      else if (m.op === 'when') { const f = this.whens.get(m.ask); this.whens.delete(m.ask); if (f) f({ bar: m.bar, at: m.at }); }
       else if (m.op === 'swapped') { const f = this.asks.get(m.ask); this.asks.delete(m.ask); if (f) f(m.at); }
     };
   }
@@ -132,6 +133,12 @@ export class StudioEngine {
   async link(url = 'ws://127.0.0.1:20809') {
     const { LinkFollower } = await import(`${this.base}link.js`);
     return new LinkFollower(this, url);
+  }
+
+  /** Context times (s) for many bar positions (1-based, fractional) at once; null while stopped. */
+  whenMany(bars: number[]): Promise<number[] | null> {
+    const ask = this.nextAsk++;
+    return new Promise((done) => { this.whens.set(ask, ((w: { ats: number[] | null }) => done(w.ats)) as never); this.node.port.postMessage({ op: 'whenMany', ask, bars }); });
   }
 
   /** When a bar plays (AudioContext seconds): a given bar, or the next one on a multiple of `every`. */
