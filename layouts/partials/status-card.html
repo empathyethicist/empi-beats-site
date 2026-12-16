@@ -4,7 +4,7 @@
 <div class="status-card">
   <div class="status-header">
     <div class="status-avatar">
-      <img src="/img/empi-hero.png" alt="EMPI" class="pixel-render">
+      <picture><source media="(max-width: 720px)" srcset="/img/empi-neutral.png"><img src="/img/empi-hero.png" alt="EMPI" class="pixel-render" width="2048" height="2048"></picture>
       <span class="status-dot {{ if $status.is_resting }}resting{{ else }}active{{ end }}"></span>
     </div>
     <div class="status-identity">

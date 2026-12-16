@@ -448,6 +448,12 @@ body::after {
   color: var(--muted);
 }
 
+@media (max-width: 620px) {
+  .stats-bar { flex-wrap: wrap; gap: 12px 4px; }
+  .stat { flex: 0 1 30%; min-width: max-content; }
+  .stat-label { font-size: .6875rem; letter-spacing: .035em; }
+}
+
 /* Genre filter bar */
 .filter-bar {
   display: flex;

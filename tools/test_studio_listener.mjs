@@ -51,7 +51,7 @@ test('The archive leaves Studio caches and both streaming paths alone', async ()
   let waiting;
   handlers.activate({waitUntil:(p)=>{waiting=p;}});
   await waiting;
-  assert.deepEqual(deleted,['empibeats-v1-shell','empibeats-v1-assets','empibeats-archive-v2']);
+  assert.deepEqual(deleted,['empibeats-v1-shell','empibeats-v1-assets','empibeats-archive-v2','empibeats-archive-v3']);
   for (const path of ['/studio/','/audio/x.mp3','/api/asks','/media/stem.m4a']) {
     handlers.fetch({request:new Request('https://empibeats.com'+path),respondWith(){assert.fail(path);}});
   }
