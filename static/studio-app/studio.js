@@ -1000,7 +1000,23 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
   let rz = 0; window.addEventListener('resize', () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { redraw(); tick(true); }); });
   $('#open-library').addEventListener('click', () => $('#library').showModal());
   // Everything that isn't the arrangement lives behind ⋯ so the song gets the screen.
-  $('#open-more').addEventListener('click', () => $('#more').showModal());
+  let connectionCheck=0;
+  $('#open-more').addEventListener('click', async () => {
+    $('#more').showModal();
+    if (!globalThis.empiApp?.postMessage) return;
+    const status=$('#more-route'), check=++connectionCheck;
+    status.hidden=false;
+    status.textContent='Checking connection…';
+    try {
+      // Measure the current HTTPS path. Having a VPN is insufficient.
+      const r=await fetch('/account/session',{cache:'no-store',redirect:'error',signal:globalThis.AbortSignal?.timeout?.(5000)});
+      if (check!==connectionCheck) return;
+      if (!r.ok || !r.headers.get('content-type')?.startsWith('application/json')) throw Error();
+      status.textContent=r.headers.get('x-empi-route')==='mesh'?'Connected · Private mesh':'Connected · Studio tunnel';
+    } catch {
+      if (check===connectionCheck) status.textContent='Studio connection unavailable';
+    }
+  });
   $('#open-export').addEventListener('click', async () => {
     const p = S.project;
     if (!p || publicRoom || artist) return;
