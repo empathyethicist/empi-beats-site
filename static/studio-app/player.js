@@ -63,6 +63,7 @@ export class StudioPlayer {
     this.p = project;
     this.names = ['master', ...project.lanes.map((v) => v.lane)];
     this.tables = new Map();
+    this.indexing = new Map();
     this.generation = 0;
     this.notify = notify;
     this.fail = fail;
@@ -114,13 +115,29 @@ export class StudioPlayer {
     }
     for (const [name,s] of Object.entries(this.settings)) this.set(name,s);
   }
+  async indexFor(name,url,signal) {
+    if (this.tables.has(name)) return this.tables.get(name);
+    // The first two audio pages can arrive together. Share the request,
+    // but never let an abandoned seek poison a subsequent play.
+    const active = this.indexing.get(name);
+    if (active && !active.signal.aborted) return active.promise;
+    const promise = read(url,signal).then(response=>response.json());
+    const request = {promise,signal};
+    this.indexing.set(name,request);
+    try {
+      const table = await promise;
+      if (!signal.aborted) this.tables.set(name,table);
+      return table;
+    } finally {
+      if (this.indexing.get(name) === request) this.indexing.delete(name);
+    }
+  }
   async getPage(lane,page,signal) {
     const name = this.names[lane];
     const url = '/api/projects/'+this.p.id+'/stream/'+name;
     if (this.profile === 'aac') {
       try {
-        if (!this.tables.has(name)) this.tables.set(name,(await read(url,signal)).json());
-        const r = region(await this.tables.get(name),page);
+        const r = region(await this.indexFor(name,url,signal),page);
         if (!r) return empty();
         const path = name === 'master' ? 'master.m4a' : 'lanes/'+name+'.m4a';
         const response = await read('/media/'+this.p.id+'/'+path,signal,{ Range:'bytes='+r.from+'-'+(r.from+r.bytes-1) });

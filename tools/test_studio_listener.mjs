@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { region } from '../static/studio-app/player.js';
+import { region, StudioPlayer } from '../static/studio-app/player.js';
 
 const app = join(dirname(fileURLToPath(import.meta.url)), '../static/studio-app');
 const source = (file) => readFileSync(join(app,file),'utf8');
@@ -16,6 +16,30 @@ test('AAC pages overlap only for decoder priming and trim the last packet', () =
     return r && [r.from,r.bytes,r.skip,r.length];
   }),[[44,12900,1,131072],[12144,13600,8,131072],[24944,900,8,5],null]);
   assert.throws(()=>region(t,-1));
+});
+
+test('two pages share an index, then restart promptly after a cancelled seek', async (t) => {
+  const requests=[];
+  t.mock.method(globalThis,'fetch',(_url,{signal})=>new Promise((resolve,reject)=>{
+    signal.addEventListener('abort',()=>reject(new Error('cancelled')));
+    requests.push(()=>resolve(Response.json({rate:44100,page:131072,frames:0})));
+  }));
+  const p=new StudioPlayer({id:'test',lanes:[]},()=>{},()=>{});
+  p.profile='aac';
+  const read=n=>p.getPage(0,n,p.abort.signal);
+  const cancelled=Promise.allSettled([read(0),read(1)]);
+  assert.equal(requests.length,1);
+  p.select(['master']);
+  const again=Promise.all([read(0),read(1)]);
+  assert.equal(requests.length,2);
+  requests[1]();
+  assert.ok((await cancelled).every(r=>r.status==='rejected'));
+  await again;
+  p.select(['master']);
+  await read(1);
+  assert.equal(requests.length,2);
+  assert.equal(p.indexing.size,0);
+  assert.equal(p.profile,'aac');
 });
 
 test('Offline shell excludes media, the review API, invites and sign-in responses', () => {
