@@ -65,6 +65,30 @@ import { liveStudio, activeJam, freshBeat } from './live.js';
     } catch (e) { list.append(el('li', { class: 'state', text: `The library did not load (${e.message}). Check the studio server and try again.` })); return []; }
   }
 
+  // Opening a second Studio link on a phone can reuse the same document.
+  // Keep a note, artist contribution or live room bound to its own take.
+  function listenForLinks() {
+    const target = () => {
+      const id = /^#p=([a-z0-9-]+)$/.exec(location.hash)?.[1];
+      if (publicRoom) return S.library.find(p=>p.id===id)?.id;
+      return /^[0-9a-f]{16}$/.test(id) ? id : undefined;
+    };
+    let pending;
+    function follow() {
+      if (!pending || document.querySelector('dialog[open]')) return;
+      const {id,ticket} = pending;
+      pending = null;
+      if (ticket===S.opening && id===target() && id!==S.project?.id) open(id);
+    }
+    window.addEventListener('hashchange',()=>{
+      const id = target();
+      pending = id ? {id,ticket:S.opening} : null;
+      follow();
+    });
+    document.addEventListener('close',follow,true);
+    return target();
+  }
+
   // ---- project ----
   async function open(id) {
     $('#open-export').disabled = true;
@@ -74,6 +98,7 @@ import { liveStudio, activeJam, freshBeat } from './live.js';
     S.map = null; S.sections = []; S.duration = 0; S.loop = false;
     $('#loop').setAttribute('aria-pressed','false'); $('#play').disabled = true;
     $('#lanes').replaceChildren(); $('#strip').replaceChildren(); status('');
+    $('#notes').replaceChildren(); $('#facts').replaceChildren(); $('#monitor-controls').replaceChildren();
     const main = $('#main'); main.setAttribute('aria-busy', 'true');
     try {
       const p = publicRoom ? await recording(id) : await api('/api/projects/'+id);
@@ -277,7 +302,7 @@ import { liveStudio, activeJam, freshBeat } from './live.js';
       if (id !== S.project?.id) return;
       if (!feedback.length) list.append(el('li', { class: 'empty', text: 'No notes yet. Tap Note while it plays.' }));
       for (const f of feedback) { addNote(f); const r = replies.find((x) => x.to === `${f.project}:${f.at}`); if (r) addReply(r); }
-    } catch (e) { list.append(el('li', { class: 'state', text: `Notes did not load (${e.message}).` })); }
+    } catch (e) { if (id!==S.project?.id) return; list.append(el('li', { class: 'state', text: `Notes did not load (${e.message}).` })); }
   }
   const VERDICT = { love: 'Love it', fine: 'Fine', fix: 'Needs work' };
   // EMPI's answer to a note: what it understood and what it will do.
@@ -459,19 +484,53 @@ import { liveStudio, activeJam, freshBeat } from './live.js';
     const fs = $('#note-lanes'); fs.querySelectorAll('label').forEach((n) => n.remove());
     for (const l of (S.project.lanes || []).map((x) => x.lane)) fs.append(el('label', {}, el('input', { type: 'radio', name: 'lane', value: l }), el('span', { text: LANE_NAME[l] })));
   }
+  // A dismissed note can be resumed at this bar, in this tab only.
+  const drafts=new Map();
+  let editing;
   function openNote() {
     if (!S.project) return;
-    const bar = writtenBar(now()); $('#note-bar').textContent = `bar ${bar}`; $('#note').dataset.bar = bar;
-    $('#note-state').textContent = ''; $('#note-state').removeAttribute('data-error'); $('#note').showModal();
+    const bar=writtenBar(now());
+    const key=S.project.id+':'+bar;
+    editing={key,project:S.project.id,bar};
+    const form=$('#note-form');
+    form.reset();
+    const draft=drafts.get(key);
+    if (draft) for (const [name,value] of draft.fields) {
+      if (form.elements.namedItem(name)) form.elements.namedItem(name).value=value;
+    }
+    $('#note-bar').textContent = 'bar '+bar;
+    $('#note-state').textContent = '';
+    $('#note-state').removeAttribute('data-error');
+    $('#note').showModal();
   }
+  $('#note').addEventListener('close',()=>{
+    if (!editing) return;
+    const fields=new FormData($('#note-form'));
+    if ([...fields.values()].some(v=>v.trim())) drafts.set(editing.key,{fields,editing});
+    else drafts.delete(editing.key);
+    editing=null;
+  });
   $('#note-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const view=editing;
+    if (!view || view.project!==S.project?.id) return;
     const f = new FormData(e.target); const btn = $('#note-send'); const st = $('#note-state');
-    const body = { project: S.project.id, bar: Number($('#note').dataset.bar), lane: f.get('lane') || null, verdict: f.get('verdict') || null, text: (f.get('text') || '').trim() };
+    const body = { project: view.project, bar: view.bar, lane: f.get('lane') || null, verdict: f.get('verdict') || null, text: (f.get('text') || '').trim() };
     if (!body.verdict && !body.text) { st.textContent = 'Pick how it is, or say something.'; st.setAttribute('data-error', ''); return; }
     btn.disabled = true; btn.textContent = 'Sending';
-    try { const r = await api('/api/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); addNote(r.record); if (r.reply) addReply(r.reply); st.textContent = r.reply ? 'EMPI answered below.' : 'EMPI has it.'; st.removeAttribute('data-error'); e.target.reset(); setTimeout(() => $('#note').close(), 700); }
-    catch (err) { st.textContent = `Not sent (${err.message}). Try again.`; st.setAttribute('data-error', ''); }
+    try {
+      const r = await api('/api/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      if (drafts.get(view.key)?.editing===view || view===editing) drafts.delete(view.key);
+      if (body.project!==S.project?.id) return;
+      addNote(r.record);
+      if (r.reply) addReply(r.reply);
+      if (view!==editing) return;
+      st.textContent = r.reply ? 'EMPI answered below.' : 'EMPI has it.';
+      st.removeAttribute('data-error');
+      e.target.reset();
+      setTimeout(() => { if (view===editing) $('#note').close(); }, 700);
+    }
+    catch (err) { if (view!==editing) return; st.textContent = `Not sent (${err.message}). Try again.`; st.setAttribute('data-error', ''); }
     finally { btn.disabled = false; btn.textContent = 'Send to EMPI'; }
   });
 
@@ -1053,7 +1112,7 @@ import { liveStudio, activeJam, freshBeat } from './live.js';
       const rows = await loadLibrary();
       let last;
       try { last = localStorage.getItem('empi-last-recording'); } catch { /* no storage */ }
-      const target = location.hash.slice(3) || last;
+      const target = listenForLinks() || last;
       const first = rows.find((p) => p.id === target) || rows[0];
       if (first) open(first.id);
       else { $('#title').textContent = 'No recordings available'; $('#main').setAttribute('aria-busy','false'); }
@@ -1078,7 +1137,7 @@ import { liveStudio, activeJam, freshBeat } from './live.js';
     const watching=live.start();
     const jamming=artist?false:activeJam();
     const projects = await loadLibrary();
-    const want = (/#p=([0-9a-f]{16})/.exec(location.hash) || [])[1];
+    const want = listenForLinks();
     if (want || projects[0]) open(want || projects[0].id);
     else { $('#title').textContent = 'No projects yet'; $('#main').setAttribute('aria-busy', 'false'); $('#facts').replaceChildren(el('div', {}, el('dt', { text: 'Next' }), el('dd', { text: 'EMPI’s next render opens here' }))); }
     const joined=await watching;

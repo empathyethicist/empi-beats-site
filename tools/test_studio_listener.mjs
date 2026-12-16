@@ -251,3 +251,48 @@ test('a stalled response body times out without cancelling the whole performance
   assert.equal(p.indexing.size,0);
   assert.equal(p.abort.signal.aborted,false);
 });
+
+function linkHarness(publicRoom,hash) {
+  const text=source('studio.js');
+  const links=text.slice(text.indexOf('  function listenForLinks()'),text.indexOf('  // ---- project ----'));
+  const win=new EventTarget(),doc=new EventTarget(),location={hash};
+  const S={library:[{id:'p20260101-001'}],opening:3,project:{id:'aaaa1111aaaa1111'}};
+  doc.querySelector=q=>{assert.equal(q,'dialog[open]');return doc.dialog;};
+  const opened=[];
+  const initial=vm.runInNewContext(links+'\nlistenForLinks()',
+    {location,document:doc,window:win,S,publicRoom,open:id=>{S.opening++;opened.push(id);}});
+  return {opened,initial,S,doc,
+    link(h){location.hash=h;win.dispatchEvent(new Event('hashchange'));},
+    close(){doc.dialog=null;doc.dispatchEvent(new Event('close'));},
+  };
+}
+
+test('same-tab deep links respect the room, wait for the note and follow only the final target',()=>{
+  const p=linkHarness(false,'#p=aaaa1111aaaa1111');
+  assert.equal(p.initial,'aaaa1111aaaa1111');
+  p.link('#p=aaaa1111aaaa1111');
+  p.link('#p=aaaa1111aaaa1111&test=1');
+  p.link('#p=p20260101-001');
+  p.link('#invite=1234');
+  assert.deepEqual(p.opened,[]);
+  p.doc.dialog=true;
+  p.link('#p=bbbb1111bbbb1111');
+  p.link('#p=cccc1111cccc1111');
+  assert.deepEqual(p.opened,[]);
+  p.close();
+  p.close();
+  assert.deepEqual(p.opened,['cccc1111cccc1111']);
+  p.doc.dialog=true;
+  p.link('#p=bbbb1111bbbb1111');
+  p.S.opening++; // an explicit song choice intervened
+  p.close();
+  assert.deepEqual(p.opened,['cccc1111cccc1111']);
+  p.link('#p=dddd1111dddd1111');
+  assert.deepEqual(p.opened,['cccc1111cccc1111','dddd1111dddd1111']);
+  const r=linkHarness(true,'#p=aaaa1111aaaa1111');
+  assert.equal(r.initial,undefined);
+  r.link('#p=bbbb1111bbbb1111');
+  r.link('#p=p20260101-111');
+  r.link('#p=p20260101-001');
+  assert.deepEqual(r.opened,['p20260101-001']);
+});
