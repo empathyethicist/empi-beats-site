@@ -75,7 +75,7 @@ test('The archive leaves Studio caches and both streaming paths alone', async ()
   let waiting;
   handlers.activate({waitUntil:(p)=>{waiting=p;}});
   await waiting;
-  assert.deepEqual(deleted,['empibeats-v1-shell','empibeats-v1-assets','empibeats-archive-v2','empibeats-archive-v3','empibeats-archive-v4']);
+  assert.deepEqual(deleted,['empibeats-v1-shell','empibeats-v1-assets','empibeats-archive-v2','empibeats-archive-v3','empibeats-archive-v4','empibeats-archive-v5']);
   for (const path of ['/studio/','/audio/x.mp3','/api/asks','/media/stem.m4a']) {
     handlers.fetch({request:new Request('https://empibeats.com'+path),respondWith(){assert.fail(path);}});
   }
@@ -94,6 +94,14 @@ test('The Studio robot leads home and the archive links straight back to the ins
   const m=JSON.parse(source('manifest.webmanifest'));
   assert.deepEqual([m.name,m.short_name],[label,label]);
   assert.ok(source('index.html').includes('name="apple-mobile-web-app-title" content="'+label+'"'));
+});
+
+test('The home page, About and How it works use the Founder’s definition and the original archive stays separate',()=>{
+  const sentence='EMPI Beats is a music-producing robot with an AI brain.';
+  for (const name of ['hugo.toml','content/_index.md','content/about/_index.md','content/how-it-works/_index.md','deploy/nginx/empibeats.com.vps.conf'])
+    assert.ok(source('../../'+name).includes(sentence),name);
+  assert.ok(source('../../layouts/index.html').includes('<p class="hero-sub">{{ .Site.Params.description }}</p>'));
+  assert.ok(source('../../deploy/nginx/empibeats.com.vps.conf').includes('location = /archive/ { try_files /index.html =404; }'));
 });
 
 test('The private manifest keeps credentials and all installation icons are real files', () => {

@@ -1,6 +1,6 @@
 baseURL = "https://empibeats.com"
 languageCode = "en-us"
-title = "EMPI Beats — AI Beatmaker"
+title = "EMPI Beats — Music-Producing Robot"
 timeZone = "America/Los_Angeles"
 
 [permalinks]
@@ -11,7 +11,7 @@ timeZone = "America/Los_Angeles"
   music = "/music/:contentbasename/"
 
 [params]
-  description = "EMPI is an autonomous AI musician that composes beats, practices independently, and reflects on its creative trajectory."
+  description = "EMPI Beats is a music-producing robot with an AI brain."
   accentColor = "#d49050"
 
 [markup]
