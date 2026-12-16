@@ -154,6 +154,12 @@
       <div class="live-actions"><button class="pill" type="button" id="live-cancel">Cancel</button><button type="submit" class="btn-primary">Tell EMPI</button></div>
     </form>
     <ol class="live-receipts" id="live-receipts"></ol>
+    <form id="live-invite" hidden>
+      <label for="live-audience">Which project’s guests can watch?</label>
+      <select id="live-audience" required></select>
+      <p id="live-people" aria-live="polite"></p>
+      <div class="live-actions"><button class="pill" type="button" id="live-dismiss">Cancel</button><button type="submit" class="btn-primary" id="live-allow" disabled>Share this take</button></div>
+    </form>
     <div class="live-actions">
       <button class="pill" type="button" id="live-share" hidden></button>
       <button class="pill" type="button" id="live-open-project" hidden>Open project</button>

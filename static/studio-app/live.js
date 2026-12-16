@@ -133,7 +133,22 @@ export async function activeJam() {
   } catch {return false;}
 }
 
-export function liveStudio({stop,asks,project,openProject,artist,onAuth}) {
+export function groupsFor({projects,people},now=Date.now()) {
+  return projects.flatMap(p=>{
+    const names=people?.filter(a=>a.project===p.id && (a.joined || a.expires>now)).map(a=>a.name);
+    if (names && !names.length) return [];
+    const date=new Date(p.made_at).toLocaleString([],{dateStyle:'medium',timeStyle:'short'});
+    return [{id:p.id,title:p.title+' · '+date,names}];
+  });
+}
+
+export function facts(score) {
+  const styles={uk_garage:'UK garage',rnb:'R&B',boom_bap:'Boom-bap',lofi:'Lo-fi',dnb:'Drum & bass'};
+  const names=(score.styles||[]).map(key=>Object.hasOwn(styles,key)?styles[key]:label(key));
+  return [names.join(' × '),score.bpm+' BPM',score.bars+' bars'].filter(Boolean).join(' · ');
+}
+
+export function liveStudio({stop,asks,groups,openProject,artist,onAuth}) {
   const room=$('live');
   let selected=null, target, nonce, next, current, stamp='', paused=false, request, timer, tick=0, rows=[];
   let revKeys, lastBar, receiptKey, wanted, lastMessage='', notice='', connected=true;
@@ -209,7 +224,7 @@ export function liveStudio({stop,asks,project,openProject,artist,onAuth}) {
     $('live-bar').max=t.score.bars;
     $('live-change').hidden=!t.score.lanes.some(l=>l.changed?.length);
     $('live-asks').hidden=$('live-open-note').hidden=artist;
-    $('live-facts').textContent=t.score.bpm+' BPM · '+t.score.bars+' bars';
+    $('live-facts').textContent=facts(t.score);
     sections(t.score);
   }
   function seek(bar) {
@@ -320,10 +335,9 @@ export function liveStudio({stop,asks,project,openProject,artist,onAuth}) {
       return make('li',sec((e.at-t.started)/1000)+' · '+action(e)+more);
     }));
     receipts(t);
-    const share=$('live-share'), p=project();
-    share.hidden=artist || (!t.shared && (!p || !t.active));
-    share.textContent=t.shared?'Stop sharing this take':p?'Share with guests on “'+p.title+'”':'';
-    share.dataset.project=p?.id || '';
+    if (choosing && (choosing!==t.id || t.shared || !t.active)) dismiss();
+    share.hidden=artist || !!choosing || (!t.shared && !t.active);
+    share.textContent=t.shared?'Stop sharing this take':'Share live take';
     $('live-open-project').hidden=artist || !t.project;
     $('live-play').disabled=!t.active && !versions.length;
     draw();
@@ -432,17 +446,63 @@ export function liveStudio({stop,asks,project,openProject,artist,onAuth}) {
     } catch (error) {output(error.message);}
     finally {button.disabled=false;}
   };
-  $('live-share').onclick=async e=>{
-    const b=e.currentTarget;
-    b.disabled=true;
+  const invite=$('live-invite'), audience=$('live-audience'), allow=$('live-allow'), share=$('live-share');
+  let viewers=[], choosing=null;
+  function dismiss() {
+    choosing=null;viewers=[];invite.hidden=true;
+    audience.replaceChildren();$('live-people').textContent='';allow.disabled=true;
+    share.hidden=artist || (!monitor.take?.active && !monitor.take?.shared);
+  }
+  async function shareWith(take,project) {
+    share.disabled=allow.disabled=true;
     try {
-      const r=await post('share',{take:monitor.take.id,project:monitor.take.shared?null:b.dataset.project});
-      output(r.shared?'Invited guests can watch this take. Your notes stay private.':'This take is private again.');
+      const r=await post('share',{take,project});
+      if (monitor.take?.id!==take) return;
+      monitor.take.shared=r.shared;
+      dismiss();
+      share.textContent=r.shared?'Stop sharing this take':'Share live take';
+      output(r.shared?'Guests on the selected project can watch this take. Your notes stay private.':'This take is private again.');
     } catch {output('Couldn’t update sharing.');}
-    finally {b.disabled=false;}
+    finally {share.disabled=false;allow.disabled=!audience.value;}
+  }
+  share.onclick=async ()=>{
+    const t=monitor.take;
+    if (!t || artist) return;
+    if (t.shared) return shareWith(t.id,null);
+    if (!t.active) return;
+    share.disabled=true;
+    const id=t.id;
+    try {
+      const list=groupsFor(await groups());
+      if (!room.open || monitor.take?.id!==id || !monitor.take.active || monitor.take.shared) return;
+      if (!list.length) return output('Invite a musician to a project in Guest artists first.');
+      viewers=list;
+      choosing=id;
+      audience.replaceChildren(new Option('Choose a project',''),...list.map(v=>new Option(v.title,v.id)));
+      audience.value='';allow.disabled=true;
+      invite.hidden=false;share.hidden=true;
+      audience.onchange();
+      audience.focus();
+      invite.scrollIntoView({block:'nearest'});
+    } catch {output('Couldn’t load the invited musicians. Try again.');}
+    finally {share.disabled=false;}
+  };
+  audience.onchange=()=>{
+    const selected=viewers.find(v=>v.id===audience.value);
+    allow.disabled=!selected;
+    const names=selected?.names;
+    $('live-people').textContent=(names?.length?'Invited · '+names.join(', ')+'. ':'')+
+      'Everyone invited to this project can watch and listen to this take. Your written notes stay private.';
+  };
+  $('live-dismiss').onclick=()=>{dismiss();share.focus();};
+  invite.onsubmit=e=>{
+    e.preventDefault();
+    if (artist || allow.disabled || choosing!==monitor.take?.id || !monitor.take.active || monitor.take.shared ||
+        !viewers.some(v=>v.id===audience.value)) return;
+    shareWith(choosing,audience.value);
   };
   room.addEventListener('close',()=>{
-    monitor.dispose();cancelAnimationFrame(tick);closeForm();rows=[];wanted=null;receiptKey=null;
+    dismiss();monitor.dispose();cancelAnimationFrame(tick);closeForm();rows=[];wanted=null;receiptKey=null;
     $('live-lanes').replaceChildren();$('live-receipts').replaceChildren();
   });
   window.addEventListener('resize',()=>{

@@ -8,7 +8,8 @@
 .live-head { margin-bottom: 14px; }
 .live-head p { margin: 0; }
 .live-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 5px; font-size: var(--text-sm); color: var(--color-muted); font-variant-numeric: tabular-nums; }
-#live-state { color: var(--color-link); font-weight: 600; }
+#live-facts { text-align: right; text-wrap: balance; }
+#live-state { flex-shrink: 0; color: var(--color-link); font-weight: 600; }
 #live-state[data-active] { color: var(--color-success); }
 #live-title { margin: 5px 0 2px; font-size: clamp(21px,4vw,32px); letter-spacing: -.025em; line-height: 1.22; }
 .live-detail { color: var(--color-ink-2); font-size: var(--text-sm); min-height: 1.5em; text-wrap: pretty; }
@@ -43,6 +44,9 @@
 #live-mix { appearance: auto; padding: 0; min-width: 0; font-size: 16px; font-weight: 600; border: 0; background: var(--color-paper-3); color: var(--color-ink); cursor: pointer; }
 #live-note { margin-top: 16px; font-size: var(--text-sm); }
 #live-text { display: block; width: 100%; margin: 6px 0; padding: 12px; font-size: 16px; color: var(--color-ink); border: 1px solid var(--color-rule); border-radius: 16px; background: var(--color-paper-2); }
+#live-invite { margin-top: 16px; border: 1px solid var(--color-rule); border-radius: 16px; padding: 12px; }
+#live-audience { display: block; width: 100%; min-height: 48px; margin: 8px 0; padding: 6px; background: var(--color-paper-2); color: var(--color-ink); border: 1px solid var(--color-rule); border-radius: 12px; font-size: 16px; }
+#live-people { color: var(--color-muted); font-size: var(--text-sm); margin: 0; overflow-wrap: anywhere; }
 .live-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .live-actions .pill { white-space: normal; overflow-wrap: anywhere; }
 .live-actions > :not([hidden]) { margin-top: 9px; }

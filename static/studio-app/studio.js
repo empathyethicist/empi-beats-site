@@ -1035,7 +1035,11 @@ import { liveStudio, activeJam, freshBeat } from './live.js';
       }
     }
     live=liveStudio({
-      stop,artist,project:()=>S.project,asks:()=>$('#open-asks').click(),
+      stop,artist,groups:async()=>{
+        const {projects}=await api('/api/projects');
+        const people=website?(await api('/account/artists')).artists:null;
+        return {projects,people};
+      },asks:()=>$('#open-asks').click(),
       onAuth:()=>location.replace('/studio/?view=asks'+(focusKey?'&focus='+focusKey:'')),
       openProject:async(id,bar)=>{await open(id);if(S.project?.id===id && S.map) seek(S.map.secOfBar(bar));},
     });

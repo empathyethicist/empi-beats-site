@@ -2,7 +2,17 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Monitor,barAt,newest,unpack} from '../static/studio-app/monitor.js';
 import {tempoMap} from '../static/studio-app/player.js';
-import {action,freshBeat,activeJam} from '../static/studio-app/live.js';
+import {action,freshBeat,activeJam,groupsFor,facts} from '../static/studio-app/live.js';
+
+test('The audience is chosen from active invites and the current session names the actual parts',()=>{
+  const projects=['a','b','c'].map(id=>({id,title:'Song '+id,made_at:'2026-12-15'}));
+  const people=[{name:'Past',project:'a',expires:1},{name:'Piano',project:'b',joined:1,expires:1},{name:'Bass',project:'b',expires:999}];
+  const eligible=groupsFor({projects,people},2);
+  assert.deepEqual(eligible.map(g=>[g.id,g.names]),[['b',['Piano','Bass']]]);
+  assert.deepEqual(groupsFor({projects,people:[]},2),[]);
+  assert.equal(facts({styles:['uk_garage','rnb'],bpm:132,bars:64}),'UK garage × R&B · 132 BPM · 64 bars');
+  assert.equal(facts({bpm:96,bars:80}),'96 BPM · 80 bars');
+});
 
 test('Bar boundaries round-trip at the same audio frame through project handoff, steps and tempo ramps',()=>{
   for(const bpm of [60,72.9,91,120,144,161.4,211]) {
