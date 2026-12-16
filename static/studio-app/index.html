@@ -102,10 +102,20 @@
     <button class="pill" type="button" id="open-guests" aria-haspopup="dialog">Guest artists</button>
     <button class="pill" type="button" id="mixer" aria-pressed="false">Mixer</button>
     <button class="pill" type="button" id="zoom" aria-pressed="false">Zoom in</button>
-    <a class="pill" id="master-wav" href="#" download>Master (WAV)</a>
-    <a class="pill" id="daw" href="#" download>Open in your DAW</a>
-    <a class="pill" id="ddex" href="#" download>Release data (DDEX)</a>
+    <button class="pill" type="button" id="open-export" aria-haspopup="dialog" disabled>Export project</button>
   </div>
+</dialog>
+
+<dialog id="export" class="sheet" aria-labelledby="export-h">
+  <div class="sheet-head"><h2 id="export-h">Export project</h2><button class="pill" type="button" data-close>Close</button></div>
+  <p class="sub" id="export-title"></p>
+  <div class="more-list">
+    <a class="pill pill-signal" id="stems" download hidden><b>Lossless stems</b><small id="stems-info"></small></a>
+    <a class="pill" id="daw" download hidden><b>DAWproject</b><small>Editable tracks, mix settings and markers · Large file</small></a>
+    <a class="pill" id="master-wav" download hidden><b>Finished master</b><small>Stereo · 24-bit broadcast WAV</small></a>
+    <a class="pill" id="ddex" download><b>Release data</b><small>DDEX · XML</small></a>
+  </div>
+  <p class="form-state" id="export-status" role="status"></p>
 </dialog>
 
 <dialog id="jam" class="sheet" aria-labelledby="jam-h">

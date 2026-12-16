@@ -81,12 +81,7 @@ import { accounts } from './account.js';
 
   // ---- project ----
   async function open(id) {
-    // The session for any DAW that reads DAWproject (Bitwig, Studio One, Cubase …).
-    $('#daw').setAttribute('href', `/api/projects/${id}/dawproject`);
-    // The master as a 24-bit delivery WAV with its loudness stamped in (EBU Tech 3285 bext v2).
-    $('#master-wav').setAttribute('href', `/api/projects/${id}/master.wav`);
-    // The DDEX release message: EMPI Beats as the artist, AI disclosure per role.
-    $('#ddex').setAttribute('href', `/api/projects/${id}/ddex.xml`);
+    $('#open-export').disabled = true;
     const ticket = ++S.opening;
     stop(); S.player?.dispose(); S.player = null; S.project = null;
     S.pos = 0; S.mute.clear(); S.solo.clear(); S.draws = []; S.blk = -1;
@@ -122,7 +117,7 @@ import { accounts } from './account.js';
       S.player = new StudioPlayer(p, (waiting) => { if (ticket === S.opening) status(waiting ? 'Buffering…' : ''); },
         (message) => { if (ticket === S.opening) { stop(); status(message); } });
       renderHead(p); renderStrip(p); renderLanes(p); monitor(p);
-      if (!publicRoom && !artist) { renderChanges(p); loadNotes(id); buildNoteLanes(); }
+      if (!publicRoom && !artist) { $('#open-export').disabled=false; renderChanges(p); loadNotes(id); buildNoteLanes(); }
       $('#play').disabled = false; $('#mt').scrollLeft = 0;
       updateMode(); tick(true);
     } catch (e) {
@@ -847,6 +842,33 @@ import { accounts } from './account.js';
   $('#open-library').addEventListener('click', () => $('#library').showModal());
   // Everything that isn't the arrangement lives behind ⋯ so the song gets the screen.
   $('#open-more').addEventListener('click', () => $('#more').showModal());
+  $('#open-export').addEventListener('click', async () => {
+    const p = S.project;
+    if (!p || publicRoom || artist) return;
+    const base = '/api/projects/'+p.id+'/';
+    const sheet = $('#export'), state = $('#export-status');
+    $('#export-title').textContent = p.title;
+    for (const [id,file] of [['stems','stems.zip'],['master-wav','master.wav'],['daw','dawproject'],['ddex','ddex.xml']]) {
+      const link = $('#'+id);
+      link.href = base+file;
+      link.hidden = id!=='ddex';
+    }
+    state.textContent='Checking original recordings…';
+    $('#more').close();
+    sheet.showModal();
+    try {
+      const info = await api(base+'downloads');
+      if (p!==S.project || !sheet.open) return;
+      $('#stems').hidden = $('#daw').hidden = !info.stems;
+      $('#master-wav').hidden = !info.master;
+      if (info.stems) {
+        const mb = Math.max(0.1,info.bytes/1e6);
+        $('#stems-info').textContent = info.stems+' dry tracks · 24-bit FLAC · ZIP, about '+mb.toFixed(1)+' MB';
+      }
+      state.textContent = info.stems ? 'Choose one file to download. Large projects take a moment to prepare.' :
+        'The original tracks are unavailable for this take.';
+    } catch { state.textContent='Couldn’t check the recordings. Reopen Export project to retry.'; }
+  });
   $('#open-changes').addEventListener('click', () => { $('#more').close(); $('#changes-sheet').showModal(); });
   $('#open-jam').addEventListener('click', openJam);
   $('#jam').addEventListener('close', () => clearInterval(jamTimer));
