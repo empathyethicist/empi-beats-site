@@ -102,6 +102,11 @@ import { liveStudio, activeJam, freshBeat } from './live.js';
       }
       S.player = new StudioPlayer(p, (waiting) => { if (ticket === S.opening) status(waiting ? 'Buffering…' : ''); },
         (message) => { if (ticket === S.opening) { stop(); status(message); } });
+      S.player.onDuration=seconds=>{
+        if (ticket!==S.opening || publicRoom) return;
+        S.duration=seconds;
+        renderStrip(p); renderLanes(p); updateMode();
+      };
       renderHead(p); renderStrip(p); renderLanes(p); monitor(p);
       if (!publicRoom && !artist) { $('#open-export').disabled=false; renderChanges(p); loadNotes(id); buildNoteLanes(); }
       $('#play').disabled = false; $('#mt').scrollLeft = 0;
@@ -127,7 +132,8 @@ import { liveStudio, activeJam, freshBeat } from './live.js';
   function renderStrip(p) {
     const strip = $('#strip'); strip.replaceChildren();
     for (const s of S.sections) {
-      const t0 = S.map.secOfBar(s.start); const t1 = S.map.secOfBar(s.start + s.bars);
+      const t0 = S.map.secOfBar(s.start);
+      const t1 = s===S.sections.at(-1) ? S.duration : S.map.secOfBar(s.start + s.bars);
       const b = el('button', { type: 'button', class: 'sec', 'data-kind': s.kind, style: `flex:${(t1 - t0).toFixed(3)} 1 0`, 'aria-label': publicRoom ? 'Play from '+s.kind+' elapsed' : `${s.kind}, bars ${s.start} to ${s.start + s.bars - 1}` }, el('span', { text: s.kind }));
       b.addEventListener('click', () => seek(t0, true));
       strip.append(b);
@@ -138,6 +144,7 @@ import { liveStudio, activeJam, freshBeat } from './live.js';
   }
 
   function renderLanes(p) {
+    S.draws=[];
     const list = $('#lanes'); list.replaceChildren();
     const sound = {};
     for (const c of p.changes || []) if (c.kind === 'sound' && c.lane) sound[c.lane] = c.text.replace(/^[a-z]+: /, '');
@@ -369,8 +376,11 @@ import { liveStudio, activeJam, freshBeat } from './live.js';
     return lanesMode() ? S.player.names.filter(l=>l!=='master' && audible(l)) : ['master'];
   }
   function now() { return S.playing && S.player?.playing ? S.player.seconds : S.pos; }
+  // The last return belongs to the last written bar. A note, loop
+  // or jump there must never create an extra bar or jump to the intro.
+  function writtenBar(t) { return Math.max(1,Math.min(S.totalBars,S.map.barAt(t))); }
   function loopRange(t) {
-    const s = sectionAt(S.map.barAt(t));
+    const s = sectionAt(writtenBar(t));
     return S.loop && s ? [S.map.secOfBar(s.start),S.map.secOfBar(s.start+s.bars)] : null;
   }
   async function play() {
@@ -451,7 +461,7 @@ import { liveStudio, activeJam, freshBeat } from './live.js';
   }
   function openNote() {
     if (!S.project) return;
-    const bar = S.map.barAt(now()); $('#note-bar').textContent = `bar ${bar}`; $('#note').dataset.bar = bar;
+    const bar = writtenBar(now()); $('#note-bar').textContent = `bar ${bar}`; $('#note').dataset.bar = bar;
     $('#note-state').textContent = ''; $('#note-state').removeAttribute('data-error'); $('#note').showModal();
   }
   $('#note-form').addEventListener('submit', async (e) => {
@@ -881,8 +891,15 @@ import { liveStudio, activeJam, freshBeat } from './live.js';
 
   // ---- wiring ----
   $('#play').addEventListener('click', () => (S.playing ? stop() : play()));
-  $('#to-section').addEventListener('click', () => { const sec = sectionAt(S.map ? S.map.barAt(now()) : 1); if (sec) seek(S.map.secOfBar(sec.start)); });
-  $('#loop').addEventListener('click', (e) => { if (!S.player) return; S.loop = !S.loop; S.player.loop(loopRange(now())); e.currentTarget.setAttribute('aria-pressed', String(S.loop)); });
+  $('#to-section').addEventListener('click', () => { const sec = sectionAt(S.map ? writtenBar(now()) : 1); if (sec) seek(S.map.secOfBar(sec.start)); });
+  $('#loop').addEventListener('click', (e) => {
+    if (!S.player) return;
+    S.loop=!S.loop;
+    const range=loopRange(now());
+    if (range && now()>=range[1]) seek(range[0]);
+    else S.player.loop(range);
+    e.currentTarget.setAttribute('aria-pressed', String(S.loop));
+  });
   $('#open-note').addEventListener('click', openNote);
   $('#mixer').addEventListener('click', (e) => { const mt = $('#mt'); const on = !mt.hasAttribute('data-mixer'); if (on) mt.setAttribute('data-mixer', ''); else mt.removeAttribute('data-mixer');
     $('#monitor').hidden = !on;

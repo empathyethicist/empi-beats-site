@@ -159,19 +159,34 @@ export class StudioPlayer {
       if (this.indexing.get(name) === request) this.indexing.delete(name);
     }
   }
+  async length(estimate,signal) {
+    if (this.p.recording) return estimate;
+    try {
+      const table = await this.indexFor('master','/api/projects/'+this.p.id+'/stream/master',signal);
+      if (table.rate===RATE && Number.isSafeInteger(table.frames) && table.frames>0)
+        return table.frames/RATE;
+    } catch (e) { if (signal.aborted) throw e; }
+    return estimate;
+  }
   async getPage(lane,page,signal) {
     const name = this.names[lane];
     const url = '/api/projects/'+this.p.id+'/stream/'+name;
-    if (this.profile === 'aac') {
+    // A room return can outlast every dry part. Never request a FLAC
+    // page beyond a shorter lane, even when the native decoder is absent.
+    let r;
+    try {
+      r = region(await this.indexFor(name,url,signal),page);
+      if (!r) return empty();
+    } catch (e) {
+      if (signal.aborted) throw e;
+    }
+    if (this.profile === 'aac' && r) {
       try {
-        const r = region(await this.indexFor(name,url,signal),page);
-        if (!r) return empty();
         const path = name === 'master' ? 'master.m4a' : 'lanes/'+name+'.m4a';
         const response = await read('/media/'+this.p.id+'/'+path,signal,{ Range:'bytes='+r.from+'-'+(r.from+r.bytes-1) });
         return await decodeAAC(await response.arrayBuffer(),r);
       } catch (e) {
         if (signal.aborted) throw e;
-        this.tables.delete(name);
         this.profile = 'flac';
       }
     }
@@ -191,13 +206,15 @@ export class StudioPlayer {
     }
   }
   select(names) {
+    this.wanted = names;
+    if (this.request && !this.playing) return;
     this.abort.abort();
     this.abort = new AbortController();
     this.generation++;
     if (!this.engine || this.audio) return;
     const lanes = names.map((name) => this.names.indexOf(name));
     this.names.forEach((_,i) => this.engine.mix(i,1,!lanes.includes(i)));
-    this.engine.node.port.postMessage({ op:'listen',lanes,generation:this.generation,end:Math.ceil(this.duration*RATE) });
+    this.engine.node.port.postMessage({ op:'listen',lanes,generation:this.generation,end:Math.round(this.duration*RATE) });
   }
   loop(range) {
     this.range = range;
@@ -207,16 +224,20 @@ export class StudioPlayer {
   }
   async play(at,names,duration,range) {
     const token = this.request = {};
+    this.wanted = names;
     this.status(true);
-    this.duration = duration;
     this.opening ||= this.start();
     const awake = this.ctx.resume();
-    await Promise.all([awake,this.opening]);
+    const [seconds] = await Promise.all([this.length(duration,this.abort.signal),awake,this.opening]);
     if (this.request !== token || this.disposed) return;
+    this.duration=seconds;
+    if (seconds!==duration) this.onDuration?.(seconds);
+    if (at>=seconds) at=0;
+    if (range && at>=range[1]) at=range[0];
     this.playing = true;
     this.time = at;
     this.loop(range);
-    this.select(names);
+    this.select(this.wanted);
     this.engine.seek(at);
     if (this.audio) this.audio.currentTime = at;
     await this.engine.play();

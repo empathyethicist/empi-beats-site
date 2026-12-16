@@ -136,3 +136,49 @@ test('only confirmed silent parts skip solo controls, the mixer and audio reques
   assert.match(js,/if \(lane\.silent===true\)[^]*No audio in this take[^]*continue;/);
   assert.match(js,/S\.player\.names\.filter\(l=>l!=='master' && audible\(l\)\)/);
 });
+
+test('only playback requests the measured end. Shorter parts go silent on both decoder paths',async t=>{
+  const urls=[];
+  t.mock.method(globalThis,'fetch',async url=>{
+    urls.push(url);
+    assert.ok(url.endsWith('/master') || url.endsWith('/bass'));
+    return Response.json({rate:44100,page:131072,frames:url.endsWith('/master')?6297524:6209324});
+  });
+  const p=new StudioPlayer({id:'test',lanes:[{lane:'bass'}]},()=>{},()=>{});
+  assert.equal(urls.length,0);
+  const seconds=await p.length(140,p.abort.signal);
+  assert.equal(Math.round(seconds*44100),6297524);
+  assert.equal(await p.length(140,p.abort.signal),seconds);
+  for(const profile of ['aac','flac']) {
+    p.profile=profile;
+    assert.equal((await p.getPage(1,48,p.abort.signal)).left.length,0);
+    assert.equal(p.profile,profile);
+  }
+  const album=new StudioPlayer({recording:true,lanes:[]},()=>{},()=>{});
+  assert.equal(await album.length(178,album.abort.signal),178);
+  assert.equal(urls.length,2);
+});
+
+test('switching parts while opening does not lose the end of the master or the final selection',async t=>{
+  const p=new StudioPlayer({id:'test',lanes:[{lane:'bass'}]},()=>{},()=>{});
+  const messages=[];
+  p.start=async()=>{
+    p.ctx={resume:async()=>{}};
+    p.engine={seek:at=>messages.push(at),mix:()=>{},play:async()=>{},loop:()=>{},node:{port:{postMessage:x=>messages.push(x)}}};
+  };
+  let resolveIndex;
+  t.mock.method(globalThis,'fetch',(_url,{signal})=>new Promise((resolve,reject)=>{
+    signal.addEventListener('abort',()=>reject(new Error('cancelled')));
+    resolveIndex=()=>resolve(Response.json({rate:44100,page:131072,frames:6297524}));
+  }));
+  let observed;
+  p.onDuration=d=>{observed=d;};
+  const play=p.play(141,['master'],140,[130,140]);
+  p.select(['bass']);
+  resolveIndex();
+  await play;
+  assert.equal(observed,6297524/44100);
+  assert.equal(messages[0].end,6297524);
+  assert.deepEqual(messages[0].lanes,[1]);
+  assert.equal(messages[1],130);
+});
