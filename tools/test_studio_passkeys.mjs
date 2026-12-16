@@ -20,6 +20,7 @@ function fixture({get,create,account=null,query='?view=asks',hash='',api={},deny
       const name=url.split('/').at(-1);
       requests.push({name,body});
       if(name==='session')return Response.json({account});
+      if(name==='android?info')return deny?Response.json({},{status:403}):Response.json({bytes:2544162,sha:'a'.repeat(64)});
       if(name==='welcome')return Response.json({name:'Artist',title:'Song'});
       if(name==='begin')return Response.json({tx:'test'+requests.length,options});
       if(name==='finish')return deny?Response.json({},{status:403}):Response.json({account:account||{role:'founder'}});
@@ -32,6 +33,32 @@ function fixture({get,create,account=null,query='?view=asks',hash='',api={},deny
     if(!hash&&!account&&!ui.entry.open)env.accounts.signin();
   }};
 }
+
+test('the signed-in Android link puts the download before a collapsed, complete checksum',async()=>{
+  const f=fixture({account:{role:'founder',name:'Test'},query:'?view=android'});
+  await f.open();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(f.ui['android-sheet'].open,true);
+  assert.equal(f.ui['android-download'].hidden,false);
+  assert.match(f.ui['android-size'].textContent,/2\.4 MB/);
+  assert.equal(f.ui['android-status'].textContent,'');
+  assert.equal(f.ui['android-check'].open,false);
+  assert.equal(f.ui['android-sha'].textContent,'a'.repeat(64));
+  const html=readFileSync(new URL('../static/studio-app/index.html',import.meta.url),'utf8');
+  const panel=html.match(/<dialog [^>]*id="android-sheet"[^>]*>[\s\S]*?<\/dialog>/)[0];
+  assert.match(panel,/<a [^>]*id="android-download"[^>]*href="\/account\/android"[^>]*hidden>[\s\S]*<details id="android-check"/);
+});
+
+test('a recovery-only Founder sees the passkey prompt without a download',async()=>{
+  const f=fixture({account:{role:'founder',name:'Test'},query:'?view=android',deny:true});
+  await f.open();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(f.ui['android-sheet'].open,false);
+  assert.equal(f.ui['android-download'].hidden,true);
+  assert.equal(f.ui['android-check'].hidden,true);
+  assert.equal(f.ui.entry.open,true);
+  assert.match(f.ui['entry-help'].textContent,/passkey/);
+});
 
 test('ordinary discovery stays provider-neutral, with an explicit hybrid hint only on request',async()=>{
   const prompts=[];

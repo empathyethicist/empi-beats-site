@@ -208,6 +208,11 @@ async function connect() {
 async function android() {
   $('more').close();
   const state=$('android-status');
+  const check=$('android-check');
+  if (check) {
+    check.hidden=true;
+    check.open=false;
+  }
   $('android-download').hidden=true;
   state.textContent='Checking your private build…';
   $('android-sheet').showModal();
@@ -220,7 +225,13 @@ async function android() {
     }
     if (!response.ok) throw Error();
     const {bytes,sha}=await response.json();
-    state.textContent=(bytes/1048576).toFixed(1)+' MB · SHA-256 '+sha;
+    const size=(bytes/1048576).toFixed(1)+' MB';
+    if (check) {
+      $('android-size').textContent=' · '+size;
+      $('android-sha').textContent=sha;
+      check.hidden=false;
+      state.textContent='';
+    } else state.textContent=size+' · SHA-256 '+sha;
     $('android-download').hidden=false;
   } catch { state.textContent='Preview unavailable. Try again later.'; }
 }

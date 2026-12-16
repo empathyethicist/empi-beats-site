@@ -120,6 +120,9 @@ button, input, textarea { font: inherit; color: inherit; }
 
 /* Sheets */
 .sheet { width: min(640px, 100%); max-height: 86vh; margin: auto auto 0; border-radius: var(--radius-card) var(--radius-card) 0 0; padding: var(--space-md) var(--space-md) calc(var(--space-lg) + env(safe-area-inset-bottom)); border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-card) var(--radius-card) 0 0; background: var(--color-paper-2); color: var(--color-ink); }
+/* Keep sheets above the fixed transport and lane controls even if a browser
+   paints an open dialog in the page's ordinary stacking context. */
+.sheet[open] { z-index: 30; }
 .sheet::backdrop { background: var(--color-scrim); }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); margin-bottom: var(--space-sm); }
 .sheet-head h2 { font-size: var(--text-xl); }
@@ -450,5 +453,23 @@ a.pill { display: inline-flex; align-items: center; text-decoration: none; }
 #pad-grid button { touch-action: none; user-select: none; font: inherit; font-size: clamp(12px,3.6vw,16px); font-weight: 650; min-height: clamp(50px,9dvh,94px); color: var(--color-ink); background: linear-gradient(var(--metal-hi),var(--metal-lo)); border: 1px solid var(--color-rule); box-shadow: var(--edge-light),var(--shadow-part); border-bottom: 3px solid var(--color-muted); border-radius: 14px; cursor: pointer; padding: 4px; }
 #pad-grid button:nth-child(-n+8) { border-bottom-color: var(--color-accent); }
 #pad-grid button[data-hit], #pad-sheet .pill[aria-pressed=true] { color: var(--color-accent-ink); background: var(--color-accent); }
-#android-status { overflow-wrap: anywhere; }
+#android-sheet {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(448px, calc(100% - 28px));
+  max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  padding: clamp(14px, 3.5vw, 22px);
+  border-radius: var(--radius-card);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#android-sheet .sheet-head { margin-bottom: 18px; }
+#android-sheet .sheet-head button { min-height: 44px; }
+#android-status, #android-sha { overflow-wrap: anywhere; }
+#android-status:empty { display: none; }
+#android-download { display: flex; gap: 10px; justify-content: center; align-items: center; text-decoration: none; padding: 10px; }
+#android-sheet .sheet-note { color: var(--color-ink-2); margin: 14px 0 4px; font-size: .94rem; }
+#android-check summary { cursor: pointer; padding: 12px 0; color: var(--color-muted); font-size: .9rem; }
+#android-sha { display: block; user-select: all; font-size: .86rem; }
 #mix-room [data-pads] { margin-top: 9px; width: 100%; }

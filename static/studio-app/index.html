@@ -230,9 +230,16 @@
 
 <dialog class="sheet" id="android-sheet" aria-labelledby="android-title">
   <div class="sheet-head"><h2 id="android-title">EMPI’s Studio for Android</h2><button class="pill" type="button" data-close>Close</button></div>
-  <p>Private Android preview. Open Studio, Asks and the Mixing Room in one app. Play the native pads with a loop or use USB MIDI offline. Install over the earlier preview to keep your settings.</p>
   <p class="form-state" id="android-status" role="status"></p>
-  <a class="pill" id="android-download" href="/account/android" download="EMPI-Studio.apk" hidden>Download APK</a>
+  <a class="btn-primary" id="android-download" href="/account/android" download="EMPI-Studio.apk" hidden>
+    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+    <span>Download APK<span id="android-size"></span></span>
+  </a>
+  <p class="sheet-note">Private preview with Studio, Asks, the Mixing Room and USB MIDI. Install over your current version to keep your settings.</p>
+  <details id="android-check" hidden>
+    <summary>SHA-256 checksum</summary>
+    <code id="android-sha"></code>
+  </details>
 </dialog>
 
 <dialog id="jam" class="sheet" aria-labelledby="jam-h">
