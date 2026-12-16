@@ -2,7 +2,7 @@
 // AudioWorklet and drives it with messages; the audio thread does all the work, sample-accurately.
 
 import type { ClipSpec, RampSpec } from './core.ts';
-import { toParams, MASTER, REVERB, DELAY } from './mixspec.ts';
+import { toParams, moveFrames, MASTER, REVERB, DELAY } from './mixspec.ts';
 import type { MixSpec, Strip } from './mixspec.ts';
 
 /** Live input ports (SuperCollider, plugins, a mic): each becomes a lane. */
@@ -91,6 +91,11 @@ export class StudioEngine {
   /** Apply a whole mix (empi_mix_v1): lanes by name, the returns and the master. */
   applyMix(spec: MixSpec): void {
     if (spec.schema !== 'empi_mix_v1') throw new Error(`unknown mix schema ${spec.schema}`);
+    // Resolve every time before changing the currently playing mix.
+    const moves = Array.from(this.laneNames, ([name,lane]) => ({
+      op:'moves', lane, sequence:moveFrames(spec.automation?.[name],this.ctx.sampleRate),
+    }));
+    for (const m of moves) this.node.port.postMessage(m);
     for (const [name, s] of Object.entries(spec.lanes ?? {})) if (this.laneNames.has(name)) this.strip(name, s);
     for (const t of ['reverb', 'delay', 'master'] as const) if (spec[t]) this.strip(t, spec[t]!);
   }

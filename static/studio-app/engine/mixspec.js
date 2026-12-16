@@ -12,24 +12,47 @@ export const PARAM = {
   midKey: 31, mid2Key: 32, dynReleaseMs: 33,
 }         ;
 
-                                           
+
 /** One strip's settings; `duckKey` names the lane it ducks under, `clip` turns the clipper on. */
-                                                                                                              
-                                                                                           
-                                                                                                    
-                                                                 
-                                                                                                                 
-  
+
+
+
+
+
+
 /** Fields a strip may carry that the stereo engine does not render. */
 export const RESERVED = ['position', 'binaural'];
 
-                          
-                        
-                                
-                 
-                
-                 
- 
+/** Attack, hold and return to the lane's existing settings. The filter
+ * is the wet share of a 1.4 kHz low pass. Other values multiply the
+ * current stereo side and send levels. The dry master stays independent. */
+
+
+
+
+
+export function moveFrames(moves         = [], sr        )             {
+  if (!Array.isArray(moves) || moves.length > 128) throw Error('Invalid move count');
+  let end = 0;
+  return moves.map(({ seconds, filter = 0, width = 1, reverb = 1, delay = 1 }) => {
+    if (!Array.isArray(seconds) || seconds.length !== 4 || !seconds.every(Number.isFinite)) throw Error('Invalid move times');
+    const [a,b,c,d] = seconds.map(s => Math.round(s*sr));
+    if (!(a >= end && a < b && b <= c && c < d && d <= 0xffffffff)) throw Error('Overlapping or invalid move');
+    if (![filter,width,reverb,delay].every(v => Number.isFinite(v) && v >= 0) ||
+        filter > 1 || width > 1.25 || reverb > 2 || delay > 2) throw Error('Invalid move amount');
+    end = d;
+    return [a,b,c,d,filter,width,reverb,delay];
+  });
+}
+
+
+
+
+
+
+
+
+
 
 /** Strip addresses in the engine. */
 export const MASTER = -1, REVERB = -2, DELAY = -3;

@@ -22,9 +22,32 @@ export type Strip = Partial<Record<Exclude<ParamName, 'duckKey' | 'midKey' | 'mi
 /** Fields a strip may carry that the stereo engine does not render. */
 export const RESERVED = ['position', 'binaural'];
 
+/** Attack, hold and return to the lane's existing settings. The filter
+ * is the wet share of a 1.4 kHz low pass. Other values multiply the
+ * current stereo side and send levels. The dry master stays independent. */
+export interface Move {
+  seconds: [number, number, number, number];
+  filter?: number; width?: number; reverb?: number; delay?: number;
+}
+
+export function moveFrames(moves: Move[] = [], sr: number): number[][] {
+  if (!Array.isArray(moves) || moves.length > 128) throw Error('Invalid move count');
+  let end = 0;
+  return moves.map(({ seconds, filter = 0, width = 1, reverb = 1, delay = 1 }) => {
+    if (!Array.isArray(seconds) || seconds.length !== 4 || !seconds.every(Number.isFinite)) throw Error('Invalid move times');
+    const [a,b,c,d] = seconds.map(s => Math.round(s*sr));
+    if (!(a >= end && a < b && b <= c && c < d && d <= 0xffffffff)) throw Error('Overlapping or invalid move');
+    if (![filter,width,reverb,delay].every(v => Number.isFinite(v) && v >= 0) ||
+        filter > 1 || width > 1.25 || reverb > 2 || delay > 2) throw Error('Invalid move amount');
+    end = d;
+    return [a,b,c,d,filter,width,reverb,delay];
+  });
+}
+
 export interface MixSpec {
   schema: 'empi_mix_v1';
   lanes?: Record<string, Strip>;
+  automation?: Record<string, Move[]>;
   reverb?: Strip;
   delay?: Strip;
   master?: Strip;

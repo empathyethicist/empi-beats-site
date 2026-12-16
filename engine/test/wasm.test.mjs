@@ -31,6 +31,36 @@ test('a tempo ramp and a bar-boundary swap land where the renderer says', () => 
   assert.equal(s[2 * 3499], 1); assert.equal(s[2 * 3500], -1);
 });
 
+test('filter, width and sends follow the same frame when bouncing or in phone-size blocks',async()=>{
+  const {mixOffline}=await import(join(out,'offline.js'));
+  const {moveFrames}=await import(join(out,'mixspec.js'));
+  const rate=48000;
+  const audio=new Float32Array(rate*2);
+  for(let k=0;k<rate;k++) {
+    audio[2*k]=.3+.12*(k%2?1:-1);
+    audio[2*k+1]=.1+.12*(k%2?1:-1);
+  }
+  const move={seconds:[.1,.2,.35,.4],filter:.9,width:0,delay:1.6,reverb:.4};
+  const spec={schema:'empi_mix_v1',lanes:{lead:{sendDelay:.3,sendReverb:.05}},automation:{lead:[move]}};
+  const play=(s,block)=>mixOffline(module,rate,[{name:'lead',data:audio}],s,{taps:true,block,tailSeconds:.2});
+  const bounced=play(spec,4096);
+  const live=play(spec,128);
+  assert.deepEqual(live.mix,bounced.mix);
+  const l=live.taps.lead;
+  assert.equal(l[8000],audio[8000]);
+  assert.equal(l[24000],l[24001]);
+  assert.ok(Math.abs(l[24000]-l[24002])<.06);
+  assert.equal(l[43000],audio[43000]);
+  const flat=play({...spec,automation:{lead:[{...move,delay:1,reverb:1}]}},4096);
+  assert.deepEqual(flat.taps,live.taps,'send moves leave the direct path alone');
+  assert.ok(live.mix.some((x,i)=>Math.abs(x-flat.mix[i])>.001));
+  assert.throws(()=>moveFrames([move,move],rate),/Overlapping/);
+  assert.throws(()=>moveFrames([{...move,width:2}],rate),/amount/);
+  assert.throws(()=>moveFrames([{...move,filter:NaN}],rate),/amount/);
+  assert.throws(()=>moveFrames([{seconds:[1,1,2,3]}],rate),/invalid move/);
+  assert.throws(()=>moveFrames(Array(129).fill(move),rate),/count/);
+});
+
 test('large buffers survive memory growth', () => {
   const e = make(); const ids = [];
   for (let i = 0; i < 6; i++) ids.push(e.addBuffer(tone(48000 * 10, i / 10)));

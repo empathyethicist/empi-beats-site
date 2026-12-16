@@ -24,6 +24,9 @@ export interface Exports {
   ese_input_lane(e: number, port: number, lane: number): void;
   ese_frame_of_bar(e: number, bar: number): number;
   ese_next_bar(e: number, every: number): number;
+  ese_clear_moves(e: number, lane: number): void;
+  ese_move(e: number, lane: number, a: number, b: number, c: number, d: number,
+           filter: number, width: number, reverb: number, delay: number): number;
   ese_param(e: number, at: number, id: number, value: number): void;
   ese_strip_meter(e: number, at: number, which: number): number;
   ese_taps(e: number, on: number): void;
@@ -99,6 +102,15 @@ export class EngineCore {
     for (let i = 0; i < n; i++) { v[2 * i] = left[i] ?? 0; v[2 * i + 1] = right[i] ?? 0; }
   }
 
+  moves(lane: number, sequence: number[][]): void {
+    this.x.ese_clear_moves(this.e,lane);
+    for (const [a,b,c,d,filter,width,reverb,delay] of sequence) {
+      if (!this.x.ese_move(this.e,lane,a,b,c,d,filter,width,reverb,delay)) {
+        this.x.ese_clear_moves(this.e,lane);
+        throw Error('Invalid lane automation');
+      }
+    }
+  }
   /** Set mix parameter `id` on a strip: a lane index, -1 master, -2 reverb, -3 delay. */
   param(at: number, id: number, value: number): void { this.x.ese_param(this.e, at, id, value); }
   /** Compressor gain reduction (dB) on a strip. */

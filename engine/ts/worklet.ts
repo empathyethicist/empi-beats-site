@@ -21,6 +21,7 @@ type Command =
   | { op: 'swap'; lane: number; everyBars: number; xfade: number; clip: ClipSpec; ask: number }
   | { op: 'trigger'; buf: number; lane: number; semitones: number; gain: number }
   | { op: 'input'; port: number; lane: number }
+  | { op:'moves'; lane:number; sequence:number[][] }
   | { op: 'params'; at: number; set: [number, number][] }
   | { op: 'when'; ask: number; bar?: number; every?: number }
   | { op: 'whenMany'; ask: number; bars: number[] };
@@ -61,6 +62,7 @@ class StudioProcessor extends AudioWorkletProcessor {
       case 'loop': this.loopStart = c.start; this.loopEnd = c.end; core.loop(c.start, c.end); break;
       case 'swap': this.port.postMessage({ op: 'swapped', ask: c.ask, at: core.swap(c.lane, c.everyBars, c.xfade, { ...c.clip, buf: this.ids.get(c.clip.buf) ?? 0 }) }); break;
       case 'input': core.inputLane(c.port, c.lane); break;
+      case 'moves': core.moves(c.lane,c.sequence); break;
       case 'params': for (const [id, v] of c.set) core.param(c.at, id, v); break;
       case 'when': {
         // When a bar plays, in AudioContext time: this block's start plus the frames until it. While

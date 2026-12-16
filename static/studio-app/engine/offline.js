@@ -4,7 +4,7 @@
 
 import { EngineCore } from './core.js';
                                           
-import { toParams, MASTER, REVERB, DELAY } from './mixspec.js';
+import { toParams, moveFrames, MASTER, REVERB, DELAY } from './mixspec.js';
                                             
 
                                                                   // interleaved stereo
@@ -26,6 +26,7 @@ export function mixOffline(module                    , sampleRate        , lanes
     core.addClip(i, { buf, start: 0, len: frames });
   }
   core.tempo(opts.bpm ?? 120, opts.ramps ?? []);
+  for (const [name,lane] of names) core.moves(lane,moveFrames(spec.automation?.[name],sampleRate));
   const at = (t        ) => (t === 'master' ? MASTER : t === 'reverb' ? REVERB : t === 'delay' ? DELAY : names.get(t));
   const apply = (target        , s        ) => { const a = at(target); if (a !== undefined) for (const [id, v] of toParams(s, (n) => names.get(n))) core.param(a, id, v); };
   for (const [name, s] of Object.entries(spec.lanes ?? {})) if (names.has(name)) apply(name, s);

@@ -2,39 +2,42 @@
 // EMPI Studio Engine — the typed wrapper over the wasm core. Shared by the AudioWorklet (where it
 // renders audio) and by tests (where it renders offline), so both run the same code.
 
-                          
-                             
-                              
-                            
-                                                    
-                                                 
-                                  
-                                                                                                                                                      
-                                                                                    
-                                                            
-                                                
-                                                     
-                                                  
-                                           
-                               
-                                                        
-                                                                                                                                                     
-                                                                                                                                          
-                                            
-                                                            
-                                                              
-                                                   
-                                                 
-                                                                    
-                                                                
-                                        
-                                               
- 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 /** A clip on a lane, in frames at the engine's sample rate. */
-                                                                                                                                        
+
 /** A tempo change: from bar `atBar` (0-based) to `toBpm` over `overBars` (0 = a step). */
-                                                                            
+
 
 export class EngineCore {
            x         ;
@@ -100,6 +103,15 @@ export class EngineCore {
     for (let i = 0; i < n; i++) { v[2 * i] = left[i] ?? 0; v[2 * i + 1] = right[i] ?? 0; }
   }
 
+  moves(lane        , sequence            )       {
+    this.x.ese_clear_moves(this.e,lane);
+    for (const [a,b,c,d,filter,width,reverb,delay] of sequence) {
+      if (!this.x.ese_move(this.e,lane,a,b,c,d,filter,width,reverb,delay)) {
+        this.x.ese_clear_moves(this.e,lane);
+        throw Error('Invalid lane automation');
+      }
+    }
+  }
   /** Set mix parameter `id` on a strip: a lane index, -1 master, -2 reverb, -3 delay. */
   param(at        , id        , value        )       { this.x.ese_param(this.e, at, id, value); }
   /** Compressor gain reduction (dB) on a strip. */

@@ -33,6 +33,7 @@ pub struct Lane {
     pub rms: f32,
     /// The lane's channel strip (EQ, compressor, drive, duck, pan, sends).
     pub strip: Strip,
+    pub automation: crate::automation::Automation,
 }
 
 /// A pending swap: from `at` the lane's clips become `clips`, the old fading out and the new in over
@@ -89,9 +90,9 @@ impl Engine {
     }
 
     pub fn add_buffer(&mut self, frames: usize) -> usize { self.buffers.push(Buffer { data: vec![0.0; frames * 2], frames }); self.buffers.len() - 1 }
-    pub fn add_lane(&mut self) -> usize { self.lanes.push(Lane { clips: Vec::new(), gain: 1.0, mute: false, solo: false, peak: 0.0, rms: 0.0, strip: Strip::new(self.sr as f32) }); self.lanes.len() - 1 }
+    pub fn add_lane(&mut self) -> usize { self.lanes.push(Lane { clips: Vec::new(), gain: 1.0, mute: false, solo: false, peak: 0.0, rms: 0.0, strip: Strip::new(self.sr as f32), automation: crate::automation::Automation::new(self.sr as f32) }); self.lanes.len() - 1 }
 
-    pub fn seek(&mut self, frame: u64) { self.frame = frame; self.voices.clear(); }
+    pub fn seek(&mut self, frame: u64) { self.frame = frame; self.voices.clear(); for lane in &mut self.lanes { lane.automation.seek(frame); } }
 
     /// Schedule a swap of a lane's clips at the next boundary (bar, or every N bars) after `from`.
     pub fn swap_at_boundary(&mut self, lane: usize, from: u64, every_bars: f64, xfade: u64, clips: Vec<Clip>) -> u64 {
@@ -188,10 +189,11 @@ impl Engine {
                 let level = |k: Option<usize>| k.and_then(|kl| self.lanes.get(kl)).map(|kl| kl.strip.key.env).unwrap_or(0.0);
                 let key = level(lane.strip.duck_key());
                 let mk = lane.strip.mid_keys(); let mid_keys = [level(mk[0]), level(mk[1])];
+                let (l, r, room, echo) = self.lanes[li].automation.run(self.frame, l, r);
                 let (l, r, rv, dl) = self.lanes[li].strip.run_keyed(l * trim, r * trim, key, mid_keys);
                 let m = l.abs().max(r.abs()); if m > peak[li] { peak[li] = m; } sq[li] += 0.5 * (l * l + r * r);
                 if let Some(t) = self.taps.as_mut() { t[li][2 * k] = l; t[li][2 * k + 1] = r; }
-                if audible { ol += l; or += r; srv += rv; sdl += dl; }
+                if audible { ol += l; or += r; srv += rv * room; sdl += dl * echo; }
             }
             let (rl, rr) = self.reverb.run(srv, srv);
             let (al, ar, _, _) = self.fx[0].run(rl, rr, 0.0);

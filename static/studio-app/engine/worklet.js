@@ -31,6 +31,9 @@
 
 
 
+
+
+
 /** A clip on a lane, in frames at the engine's sample rate. */
 
 /** A tempo change: from bar `atBar` (0-based) to `toBpm` over `overBars` (0 = a step). */
@@ -100,6 +103,15 @@ class EngineCore {
     for (let i = 0; i < n; i++) { v[2 * i] = left[i] ?? 0; v[2 * i + 1] = right[i] ?? 0; }
   }
 
+  moves(lane        , sequence            )       {
+    this.x.ese_clear_moves(this.e,lane);
+    for (const [a,b,c,d,filter,width,reverb,delay] of sequence) {
+      if (!this.x.ese_move(this.e,lane,a,b,c,d,filter,width,reverb,delay)) {
+        this.x.ese_clear_moves(this.e,lane);
+        throw Error('Invalid lane automation');
+      }
+    }
+  }
   /** Set mix parameter `id` on a strip: a lane index, -1 master, -2 reverb, -3 delay. */
   param(at        , id        , value        )       { this.x.ese_param(this.e, at, id, value); }
   /** Compressor gain reduction (dB) on a strip. */
@@ -247,6 +259,7 @@ class ProjectPages {
 
 
 
+
 const SILENT = new Float32Array(0);
 const REPORT_EVERY = 8; // blocks (8 × 128 frames ≈ 21 ms at 48 kHz)
 
@@ -283,6 +296,7 @@ class StudioProcessor extends AudioWorkletProcessor {
       case 'loop': this.loopStart = c.start; this.loopEnd = c.end; core.loop(c.start, c.end); break;
       case 'swap': this.port.postMessage({ op: 'swapped', ask: c.ask, at: core.swap(c.lane, c.everyBars, c.xfade, { ...c.clip, buf: this.ids.get(c.clip.buf) ?? 0 }) }); break;
       case 'input': core.inputLane(c.port, c.lane); break;
+      case 'moves': core.moves(c.lane,c.sequence); break;
       case 'params': for (const [id, v] of c.set) core.param(c.at, id, v); break;
       case 'when': {
         // When a bar plays, in AudioContext time: this block's start plus the frames until it. While

@@ -3,7 +3,7 @@
 
 import { EngineCore } from './core.ts';
 import type { RampSpec } from './core.ts';
-import { toParams, MASTER, REVERB, DELAY } from './mixspec.ts';
+import { toParams, moveFrames, MASTER, REVERB, DELAY } from './mixspec.ts';
 import type { MixSpec } from './mixspec.ts';
 
 export interface OfflineLane { name: string; data: Float32Array } // interleaved stereo
@@ -25,6 +25,7 @@ export function mixOffline(module: WebAssembly.Module, sampleRate: number, lanes
     core.addClip(i, { buf, start: 0, len: frames });
   }
   core.tempo(opts.bpm ?? 120, opts.ramps ?? []);
+  for (const [name,lane] of names) core.moves(lane,moveFrames(spec.automation?.[name],sampleRate));
   const at = (t: string) => (t === 'master' ? MASTER : t === 'reverb' ? REVERB : t === 'delay' ? DELAY : names.get(t));
   const apply = (target: string, s: object) => { const a = at(target); if (a !== undefined) for (const [id, v] of toParams(s, (n) => names.get(n))) core.param(a, id, v); };
   for (const [name, s] of Object.entries(spec.lanes ?? {})) if (names.has(name)) apply(name, s);

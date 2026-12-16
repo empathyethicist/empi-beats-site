@@ -5,6 +5,7 @@
 //!
 //! Licence: AGPL-3.0-or-later (the Studio is open source).
 
+pub mod automation;
 pub mod dsp;
 pub mod engine;
 pub mod mix;
@@ -160,6 +161,23 @@ pub unsafe extern "C" fn ese_next_bar(e: *mut Engine, every: f64) -> f64 { let e
 /// `e` must be a live engine.
 #[no_mangle]
 pub unsafe extern "C" fn ese_param(e: *mut Engine, at: i32, id: u32, value: f32) { eng(e).set_param(at, id as usize, value); }
+
+/// # Safety
+/// `e` must be a live engine.
+#[no_mangle]
+pub unsafe extern "C" fn ese_clear_moves(e: *mut Engine, lane: u32) {
+    if let Some(l) = eng(e).lanes.get_mut(lane as usize) { l.automation.clear(); }
+}
+
+/// # Safety
+/// `e` must be a live engine. Times are timeline frames.
+#[no_mangle]
+pub unsafe extern "C" fn ese_move(e: *mut Engine, lane: u32, a: u32, b: u32, c: u32, d: u32,
+                                 filter: f32, width: f32, reverb: f32, delay: f32) -> u32 {
+    let Some(l) = eng(e).lanes.get_mut(lane as usize) else { return 0; };
+    l.automation.push(automation::Move { frames:[a as u64,b as u64,c as u64,d as u64],
+        filter, width, reverb, delay }) as u32
+}
 
 /// Compressor gain reduction (dB) on a strip, and the master's peak over the last block (at = -1, which = 1).
 /// # Safety
