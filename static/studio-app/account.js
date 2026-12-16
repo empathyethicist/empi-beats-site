@@ -11,7 +11,9 @@ if (invite) history.replaceState(null,'',path);
 let profile, mode, pending, controller, humanLink = false;
 
 async function service(action,data) {
-  const r = await fetch('/account/'+action,{redirect:'error',cache:'no-store',...(data ? {
+  // A dropped session lookup must not strand the listening workspace.
+  const signal = action==='session' ? globalThis.AbortSignal?.timeout?.(9000) : undefined;
+  const r = await fetch('/account/'+action,{signal,redirect:'error',cache:'no-store',...(data ? {
     method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data),
   }:{})});
   if (!r.ok || !r.headers.get('content-type')?.startsWith('application/json')) throw Error('unavailable');

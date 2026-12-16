@@ -1015,6 +1015,8 @@ import { liveStudio, activeJam, freshBeat } from './live.js';
     publicRoom = website && (!account || params.get('view')==='recordings');
     artist = !publicRoom && account?.role === 'artist';
     document.documentElement.toggleAttribute('data-listening',publicRoom);
+    // The first tap should reach the right menu, even on a cold phone launch.
+    for (const id of ['open-library','open-asks','open-more']) document.getElementById(id).disabled = false;
     if (!publicRoom && (showAsks || params.has('enroll'))) history.replaceState(null,'',location.pathname+location.hash);
     if (publicRoom) {
       $('#open-library').textContent = 'Recordings';

@@ -13,13 +13,19 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="EMPI’s Studio">
 <link rel="stylesheet" href="studio.css">
+<link rel="modulepreload" href="studio.js">
+<link rel="modulepreload" href="account.js">
+<link rel="modulepreload" href="player.js">
+<link rel="modulepreload" href="tour.js">
+<link rel="modulepreload" href="live.js">
+<link rel="modulepreload" href="monitor.js">
 </head>
 <body>
 <a class="skip" href="#main">Skip to the studio</a>
 <header class="bar">
   <a class="mark" href="https://empibeats.com/" rel="home noreferrer" aria-label="EMPI Beats home" title="EMPI Beats home"><img class="avatar" id="avatar" src="img/empi-neutral.png" alt="EMPI, listening" width="40" height="40"><span class="mark-text">EMPI’s Studio</span></a>
-  <button class="pill" type="button" id="open-library" aria-haspopup="dialog">Projects</button>
-  <button class="pill pill-signal" type="button" id="open-asks" aria-haspopup="dialog">EMPI Asks <span id="ask-count" class="count">0</span></button>
+  <button class="pill" type="button" id="open-library" disabled aria-haspopup="dialog">Projects</button>
+  <button class="pill pill-signal" type="button" id="open-asks" disabled aria-haspopup="dialog">EMPI Asks <span id="ask-count" class="count">0</span></button>
 </header>
 
 <main id="main" class="studio" aria-busy="true">
@@ -85,7 +91,7 @@
   <p class="where" aria-live="off"><span id="bar-now" aria-label="Bar 1">1</span><span id="section-now" class="muted"></span></p>
   <a class="pill" id="open-archive" href="https://empibeats.com/" hidden>Archive</a>
   <button class="pill pill-signal" type="button" id="open-note" aria-haspopup="dialog">Note</button>
-  <button class="t-btn t-more" type="button" id="open-more" aria-haspopup="dialog" aria-label="More">⋯</button>
+  <button class="t-btn t-more" type="button" id="open-more" disabled aria-haspopup="dialog" aria-label="More">⋯</button>
 </footer>
 
 <dialog id="more" class="sheet" aria-labelledby="more-h">

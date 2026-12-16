@@ -114,3 +114,15 @@ test('The private manifest keeps credentials and all installation icons are real
     assert.equal(b.readUInt32BE(16)+'x'+b.readUInt32BE(20),icon.sizes);
   }
 });
+test('a cold launch loads the controls together and waits for the listener role',()=>{
+  const page=source('index.html'), js=source('studio.js');
+  const modules=[...page.matchAll(/rel="modulepreload" href="(.*?)"/g)].map(m=>m[1]);
+  for (const name of ['studio','live','monitor','player','tour','account']) {
+    assert.ok(modules.includes(name+'.js'));
+    assert.ok(source(name+'.js').length);
+  }
+  for (const id of ['open-asks','open-library','open-more']) {
+    assert.ok(page.includes('id="'+id+'" disabled'));
+    assert.ok(js.indexOf("document.getElementById(id).disabled = false")>js.indexOf('await accounts.connect()'));
+  }
+});
