@@ -1,6 +1,6 @@
 'use strict';
 import { StudioPlayer, tempoMap } from './player.js';
-import { tour } from './tour.js';
+import { tour, samplerPreview } from './tour.js';
 import { accounts } from './account.js';
 import { liveStudio, activeJam, freshBeat } from './live.js';
 // EMPI Studio — the Founder's room: hear a project, see what EMPI did on the bar grid, solo and
@@ -460,7 +460,6 @@ import { liveStudio, activeJam, freshBeat } from './live.js';
   });
 
   // ---- EMPI asks ----
-  let askPlayer = null;
   // EMPI asks, as a feed: one ask per screen, playing on its own (1 then 2, the same stretch of each, alternating);
   // heart the better one or say Same, then the next ask comes up. Blind: the order is random, the names show after.
   const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.6 4.5c2.1 0 3.6 1.2 4.4 2.6h2c.8-1.4 2.3-2.6 4.4-2.6 3.6 0 5.7 3.9 4.2 7.3C19.5 16.4 12 21 12 21z"/></svg>';
@@ -722,27 +721,10 @@ import { liveStudio, activeJam, freshBeat } from './live.js';
   // EMPI's sampler: its sessions, newest first, each with what it kept and why, and clips in context.
   const GENRE_NAME = { boom_bap: 'Boom-bap', lofi: 'Lo-fi', trap: 'Trap', house: 'House', rnb: 'R&B', dnb: 'Drum & bass',
     drill:'UK drill', afrobeats:'Afrobeats', amapiano:'Amapiano', jersey_club:'Jersey club', uk_garage:'UK garage', phonk:'Phonk' };
-  let samplerPlayer = null;
-  function samplerPlay(src, btn, segments, best) {
-    if (samplerPlayer && samplerPlayer.dataset.src === src && !samplerPlayer.paused) { samplerPlayer.pause(); btn.setAttribute('aria-pressed', 'false'); $('#sampler-now').textContent = ''; return; }
-    stop(); if (askPlayer) askPlayer.pause(); if (samplerPlayer) samplerPlayer.pause();
-    $('#sampler-list').querySelectorAll('button[aria-pressed]').forEach((x) => x.setAttribute('aria-pressed', String(x === btn)));
-    const me = new Audio(src); samplerPlayer = me; me.dataset.src = src;
-    const unavailable = () => {
-      if (samplerPlayer !== me) return;
-      btn.setAttribute('aria-pressed','false');
-      $('#sampler-now').textContent = 'Audio unavailable. Tap the clip to retry.';
-    };
-    me.addEventListener('error',unavailable,{once:true});
-    me.play().catch(unavailable);
-    $('#sampler-now').textContent = '';
-    if (segments) me.addEventListener('timeupdate', () => {
-      if (samplerPlayer !== me || me.paused) return;
-      const t = me.currentTime; const k = segments.findIndex((g) => t >= g.start && t < g.end);
-      if (k >= 0) $('#sampler-now').textContent = `Playing ${k + 1} of ${segments.length}: ${best[k].said} (${best[k].words.join(', ')}).`;
-    });
-    me.addEventListener('ended', () => { btn.setAttribute('aria-pressed', 'false'); if (samplerPlayer === me) $('#sampler-now').textContent = ''; });
-  }
+  const samples = samplerPreview();
+  let samplerRequest = 0;
+  document.addEventListener('visibilitychange',()=>{ if (document.hidden) samples.pause(); });
+  window.addEventListener('pagehide',samples.stop);
   // The Founder's word on a session or flip: what to keep, what to leave alone, what to aim for (sampler_notes.js).
   function samplerNote(x) {
     const form = el('form', { class: 'sampler-note' });
@@ -765,9 +747,20 @@ import { liveStudio, activeJam, freshBeat } from './live.js';
   }
 
   async function loadSampler() {
-    const list = $('#sampler-list'); list.replaceChildren();
+    const ticket=++samplerRequest;
+    samples.stop();
+    const list = $('#sampler-list');
+    list.replaceChildren(el('li',{class:'empty',text:'Loading recordings…'}));
     let sessions = [];
-    try { ({ sessions = [] } = await api('/api/sampler')); } catch (e) { list.append(el('li', { class: 'empty', text: `Not loaded (${e.message}).` })); return; }
+    try { ({ sessions = [] } = await api('/api/sampler')); } catch {
+      if (ticket!==samplerRequest) return;
+      const retry=el('button',{type:'button',class:'pill',text:'Try again'});
+      retry.addEventListener('click',loadSampler);
+      list.replaceChildren(el('li',{class:'empty'},'Couldn’t load recordings. ',retry));
+      return;
+    }
+    if (ticket!==samplerRequest) return;
+    list.replaceChildren();
     if (!sessions.length) { list.append(el('li', { class: 'empty', text: 'No sampler sessions yet.' })); return; }
     for (const x of sessions) {
       const r = x.result; const k = r.kept; const flipped = x.kind === 'flip';
@@ -781,11 +774,25 @@ import { liveStudio, activeJam, freshBeat } from './live.js';
         el('h3', { class: 'jam-h', text: head }), el('p', { text: line }),
         el('p', { class: 'form-state', text: detail })));
       const row = el('div', { class: 'pick' });
-      const btn = (label, src, segs) => { const b = el('button', { type: 'button', class: 'pill', 'aria-pressed': 'false', text: label }); b.addEventListener('click', () => samplerPlay(src, b, segs, x.best)); row.append(b); };
+      const choices=el('div',{class:'sample-choices',role:'group','aria-label':'Jump to a sound',hidden:true});
+      const message=el('p',{class:'form-state sample-status','aria-live':'polite',hidden:true});
+      const btn = (label,src,segments) => {
+        const button=el('button',{type:'button',class:'pill','aria-pressed':'false',text:label});
+        const view={button,label,src,choices,message,segments,best:x.best,buttons:[]};
+        button.addEventListener('click',()=>samples.select(view));
+        row.append(button);
+        for (const [i,s] of (segments||[]).entries()) {
+          const b=el('button',{type:'button',text:String(i+1),
+            'aria-label':'Play sound '+(i+1)+' of '+segments.length+(x.best?.[i]?.said?' · '+x.best[i].said:'')});
+          b.addEventListener('click',()=>samples.select(view,s.start));
+          choices.append(b);
+          view.buttons.push(b);
+        }
+      };
       btn(flipped ? 'The record' : 'Before', x.clips.before);
       if (x.clips.after) btn(flipped ? 'The flip' : r.decision === 'keep' ? 'After' : 'EMPI’s pick', x.clips.after);
       if (x.clips.tour) btn('What EMPI tried', x.clips.tour.clip, x.clips.tour.segments);
-      li.firstChild.append(row, samplerNote(x)); list.append(li);
+      li.firstChild.append(row,choices,message,samplerNote(x)); list.append(li);
     }
   }
 
@@ -934,8 +941,8 @@ import { liveStudio, activeJam, freshBeat } from './live.js';
   $('#jam-load').addEventListener('click', () => S.project && jamSteer('load', S.project.id));
   $('#jam-parts').addEventListener('click', (e) => jamSteer('parts', e.currentTarget.getAttribute('aria-pressed') !== 'true'));
   $('#jam-auto').addEventListener('click', (e) => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', String(on)); jamSteer('auto', on); });
-  $('#open-sampler').addEventListener('click', () => { $('#more').close(); loadSampler(); $('#sampler').showModal(); });
-  $('#sampler').addEventListener('close', () => { if (samplerPlayer) samplerPlayer.pause(); });
+  $('#open-sampler').addEventListener('click', () => { $('#more').close(); stop(); stopTour(); loadSampler(); $('#sampler').showModal(); });
+  $('#sampler').addEventListener('close', () => { samplerRequest++; samples.stop(); $('#sampler-list').replaceChildren(); });
   $('#open-versions').addEventListener('click', () => { $('#more').close(); loadVersions(); $('#versions').showModal(); });
   // Guest artists: invite an AI artist (an MCP connector link, shown once), see who plays, revoke.
   // The invite to hand over: share it (phone share sheet), copy it, open its page, or scan it.
@@ -997,7 +1004,7 @@ import { liveStudio, activeJam, freshBeat } from './live.js';
     feedSeen = visibleCard = null;
     $('#ask-feed').replaceChildren();
   });
-  document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => { b.closest('dialog').close(); if (askPlayer) askPlayer.pause(); }));
+  document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => { b.closest('dialog').close(); }));
   document.addEventListener('keydown', (e) => { if (e.code === 'Space' && !e.target.closest('input, textarea, button, dialog')) { e.preventDefault(); S.playing ? stop() : play(); } });
   if (reduceMotion) document.documentElement.setAttribute('data-reduced', '');
 

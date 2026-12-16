@@ -1,6 +1,6 @@
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { tour } from '../static/studio-app/tour.js';
+import { tour, samplerPreview } from '../static/studio-app/tour.js';
 
 function fixture(t) {
   const node = () => ({setAttribute(){},textContent:''});
@@ -196,4 +196,93 @@ test('Cue truncation cannot leave one side playing alone or silently compare the
   assert.deepEqual(calls,['info','info','12000','14000']);
   assert.ok(players.every(a=>a.paused && a.src.startsWith('/')));
   assert.equal(players.length,2);
+});
+
+function sampler(t) {
+  const {players}=fixture(t);
+  function button() {
+    return { setAttribute(name,value){ this[name]=value; },removeAttribute(name){ delete this[name]; } };
+  }
+  const row={button:button(),message:{},choices:{},label:'What EMPI tried',src:'/sampler-media/id/tour-v1.m4a',
+    segments:Array.from({length:6},(_,i)=>({start:i*3.04,end:(i+1)*3.04})),
+    best:Array.from({length:6},(_,i)=>({said:'Tone '+(i+1),words:['warm']})),
+    buttons:Array.from({length:6},button)};
+  const ready=audio=>{
+    audio.readyState=2;
+    audio.dispatchEvent(new Event('loadedmetadata'));
+    audio.dispatchEvent(new Event('playing'));
+  };
+  return {players,row,ready};
+}
+
+test('the six audition jumps seek one player and pause resumes at the exact position',t=>{
+  const {players,row,ready}=sampler(t);
+  const samples=samplerPreview();
+  t.after(samples.stop);
+  samples.select(row);
+  samples.select(row,row.segments[3].start);
+  assert.equal(players.length,1);
+  const a=players[0];
+  ready(a);
+  assert.equal(a.currentTime,row.segments[3].start);
+  assert.equal(row.buttons[3]['aria-current'],'true');
+  assert.match(row.message.textContent,/4 of 6.*Tone 4/);
+  a.currentTime=9.8;
+  samples.select(row);
+  assert.ok(a.paused);
+  samples.select(row);
+  assert.equal(a.currentTime,9.8);
+  assert.equal(players.length,1);
+  samples.select(row,0);
+  assert.equal(a.currentTime,0);
+  a.dispatchEvent(new Event('seeked'));
+  assert.equal(row.buttons[0]['aria-current'],'true');
+  assert.equal(row.buttons[3]['aria-current'],undefined);
+  samples.pause();
+  assert.ok(a.paused);
+  samples.stop();
+  assert.ok(row.choices.hidden && a.reset && !a.src);
+});
+
+test('changing sounds releases the previous request and late events cannot interrupt another row',t=>{
+  const {players,row,ready}=sampler(t);
+  const samples=samplerPreview();
+  t.after(samples.stop);
+  samples.select(row);
+  const second={...row,src:'/sampler-media/id/after-v1.m4a',label:'After',segments:null,buttons:[]};
+  samples.select(second);
+  const [a,b]=players;
+  ready(b);
+  a.dispatchEvent(new Event('ended'));
+  a.dispatchEvent(new Event('error'));
+  assert.equal(players.length,2);
+  assert.equal(row.message.textContent,'Playing After');
+  assert.ok(a.reset && !a.src && !b.paused);
+  b.dispatchEvent(new Event('ended'));
+  assert.ok(b.reset && !b.src && row.message.hidden);
+});
+
+test('one fresh request restores an interrupted tour, a second failure waits for a deliberate retry',t=>{
+  const {players,row,ready}=sampler(t);
+  const samples=samplerPreview();
+  t.after(samples.stop);
+  samples.select(row);
+  ready(players[0]);
+  players[0].currentTime=12.4;
+  players[0].dispatchEvent(new Event('error'));
+  assert.equal(players.length,2);
+  assert.ok(players[0].reset);
+  assert.match(players[1].src,/retry=1/);
+  ready(players[1]);
+  assert.equal(players[1].currentTime,12.4);
+  assert.match(row.message.textContent,/5 of 6/);
+  players[1].dispatchEvent(new Event('error'));
+  assert.match(row.message.textContent,/retry/);
+  assert.equal(players.length,2);
+  samples.select(row);
+  ready(players[2]);
+  assert.equal(players[2].currentTime,12.4);
+  players[2].pause();
+  players[2].dispatchEvent(new Event('pause'));
+  assert.equal(row.button['aria-pressed'],'false');
 });

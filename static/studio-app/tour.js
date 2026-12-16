@@ -207,3 +207,115 @@ export function tour(card, clock, canCut, initial = 0, timeout = 14000) {
     },
   };
 }
+
+// Only the selected sampler recording owns a connection. The same native
+// player resumes after a pause and seeks through the six-sound comparison.
+export function samplerPreview(timeout=12000) {
+  let current, timer, attempt=0;
+  function status(row,text,index=-1,playing=false) {
+    row.button.setAttribute('aria-pressed',String(playing));
+    row.message.textContent=text;
+    row.message.hidden=!text;
+    row.choices.hidden=!row.segments?.length || !text;
+    for (const [i,b] of row.buttons.entries()) {
+      if (i===index) b.setAttribute('aria-current','true');
+      else b.removeAttribute('aria-current');
+    }
+  }
+  function release() {
+    clearTimeout(timer);
+    if (!current) return;
+    const {audio,row}=current;
+    current=null;
+    audio.pause();
+    audio.removeAttribute('src');
+    audio.load();
+    status(row,'');
+  }
+  function pause() {
+    if (!current) return;
+    const {audio,row}=current;
+    clearTimeout(timer);
+    current.paused=true;
+    current.play++;
+    audio.pause();
+    status(row,'Paused. Tap to resume.',current.index);
+  }
+  function start(row,at=0,retry=false) {
+    release();
+    const audio=new Audio();
+    const entry=current={audio,row,index:-1,paused:false,play:0,pending:at};
+    const active=()=>current===entry && !entry.paused;
+    function failure(error) {
+      if (!active()) return;
+      const denied=error?.name==='NotAllowedError';
+      const position=entry.pending ?? audio.currentTime ?? 0;
+      if (!denied && !retry) {
+        start(row,position,true);
+        return;
+      }
+      release();
+      status(row,denied?'Tap to play.':'Couldn’t load the audio. Tap to retry.');
+      current={...entry,paused:true,failed:true,pending:position};
+    }
+    function waiting() {
+      if (!active()) return;
+      clearTimeout(timer);
+      timer=setTimeout(failure,timeout);
+    }
+    function draw() {
+      if (!active() || audio.paused || entry.pending!==null || audio.seeking) return;
+      clearTimeout(timer);
+      // currentTime can round a seek just below the requested sample.
+      const at=audio.currentTime+1/44100;
+      const i=row.segments?.findIndex(g=>at>=g.start && at<g.end) ?? -1;
+      if (i===entry.index && entry.started) return;
+      entry.index=i;
+      entry.started=true;
+      const item=row.best?.[i];
+      const detail=item ? [item.said,...(item.words || [])].filter(Boolean).join(' · ') : '';
+      status(row,i<0?'Playing '+row.label:'Playing '+(i+1)+' of '+row.segments.length+(detail?' · '+detail:''),i,true);
+    }
+    function seek() {
+      if (current!==entry || !audio.readyState || entry.pending===null) return;
+      const target=entry.pending;
+      entry.pending=null;
+      if (target) audio.currentTime=target;
+    }
+    entry.resume=(at)=>{
+      const ticket=++entry.play;
+      entry.paused=false;
+      entry.started=false;
+      if (at!==undefined) {
+        entry.pending=at;
+        if (audio.readyState && at===0) audio.currentTime=0;
+      }
+      status(row,retry?'Reconnecting…':'Loading…',entry.index,true);
+      waiting();
+      seek();
+      audio.play().catch(e=>{if(ticket===entry.play) failure(e);});
+    };
+    audio.addEventListener('loadedmetadata',seek);
+    audio.addEventListener('timeupdate',draw);
+    audio.addEventListener('playing',draw);
+    audio.addEventListener('seeked',draw);
+    audio.addEventListener('waiting',waiting);
+    audio.addEventListener('pause',()=>{
+      if (active() && audio.paused && !audio.ended && entry.started) pause();
+    });
+    audio.addEventListener('error',failure);
+    audio.addEventListener('ended',()=>{if(current===entry) release();});
+    audio.src=row.src+(retry?'?retry='+(++attempt):'');
+    entry.resume();
+  }
+  return {
+    select(row,at) {
+      if (current?.row!==row) return start(row,at);
+      if (current.failed) return start(row,at ?? current.pending);
+      if (!current.paused && at===undefined) return pause();
+      current.resume(at);
+    },
+    pause() { if (current && !current.paused) pause(); },
+    stop:release,
+  };
+}
