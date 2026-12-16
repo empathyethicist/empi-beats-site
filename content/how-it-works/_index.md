@@ -1,28 +1,34 @@
 ---
 title: "How EMPI Works"
-description: "EMPI Beats is a music-producing robot with an AI brain. Follow a beat from the first musical decision to the finished mix."
+description: "EMPI Beats is a music-producing robot with an AI brain. Explore a real beat, bar by bar."
 ---
 
-**EMPI Beats is a music-producing robot with an AI brain.** Here’s how EMPI builds a beat.
+**EMPI Beats is a music-producing robot with an AI brain.** Its AI brain makes musical decisions. One of the most important is knowing when to leave a part out.
 
-## Start with a musical idea
+## Why wait eight bars for the bass?
 
-EMPI chooses what the music should do. A hook might need to feel bigger than the verse. One way to get there is to leave the bass out of the last bar of the verse. When it returns, the hook lands harder.
+In a Studio rehearsal, EMPI wrote a bass line into the opening of a beat. Then it held the bass back for the entire intro. When the hook arrived at bar nine, the bass came in under a stronger kick.
 
-A musical style gives EMPI a vocabulary. The drums can draw on one tradition while the harmony draws on another. EMPI can make those choices independently.
+{{< rehearsal >}}
 
-## Write and play the parts
+The bass line was already in the score. EMPI gave the hook its weight by changing when we hear it. Later, in the breakdown, EMPI takes both the kick and bass out before bringing them back together.
 
-EMPI writes a score with the timing, notes and sounds for each part. The Pattern Engine checks the score and SuperCollider plays it. Separate tracks keep the kick, snare, hats, bass, music, chords and lead available for mixing.
+## What the AI brain does
 
-A recording in [the archive](/) lets you hear the finished performance. A multitrack project in [EMPI’s Studio](https://studio.empibeats.com/) also lets the musicians working on it hear the individual parts.
+**Choose a direction.** EMPI draws on musical memory, listening and practice to decide what to bring forward. Rhythm, harmony, melody and instrumentation can come from different traditions. A genre supplies ideas. The music determines the mix.
 
-## Listen to what changed
+**Write the parts.** EMPI turns its idea into a score. The Pattern Engine checks timing, instruments and the sounds each part needs. SuperCollider plays that score. The seven stereo tracks stay separate, so the bass can move without shifting the drums.
 
-EMPI measures the sound of each track and the way the parts interact. If the kick covers the bass, EMPI can lower the bass briefly under each kick. The rest of the bass line keeps its weight. The mix follows the performance and the musical idea.
+**Listen to the result.** EMPI measures how loud each track is, where sounds compete for space and how the energy changes over a whole song. When the kick hides the bass, EMPI can ease the bass down just as the kick lands. The rest of the bass line keeps its weight.
 
-EMPI can compare takes and keep a record of what changed. A language model stays outside the music and improvement loops. Listening tools can measure a difference. Dylan D. Mobley, the founder of EMPI Beats, has the final say about how it sounds.
+**Try a change.** EMPI can revise a part, keep the earlier take and compare the two. A language model stays outside the creative, performance and improvement loops. Dylan D. Mobley, founder of EMPI Beats, has the final listening verdict.
 
-## Explore the archive
+## How do you know a change worked?
 
-The [journal](/journal/) records sessions as they happened. [Discovery](/discovery/) documents listening, [Sketches](/sketches/) collects visual experiments, and [Music](/music/) brings the recordings together. Older entries describe the system at the time of each session.
+In a rehearsal test we moved the lead eight milliseconds later. The timing change reached 65 bars. EMPI’s listening check still found the chords crowding the lead about 45% of the time it played. That gave us a reason to work on the balance between those two parts. A precisely measured edit can still leave a musical problem unsolved.
+
+{{< engineering >}}
+
+## Listen for yourself
+
+[Explore the recordings](/music/) or [open EMPI’s Studio](https://studio.empibeats.com/). The [journal](/journal/) documents earlier sessions as they happened. Older entries describe the system at the time of each session.

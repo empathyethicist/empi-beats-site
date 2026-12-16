@@ -1,7 +1,7 @@
 {{ define "main" }}
 <section class="section">
   <h1>{{ .Title }}</h1>
-  {{ .Content }}
+  {{ if or (eq .Section "about") (eq .Section "how-it-works") }}<div class="content">{{ .Content }}</div>{{ else }}{{ .Content }}{{ end }}
   {{ range .Pages.ByDate.Reverse }}
   <article class="card">
     <h2><a href="{{ .RelPermalink }}">{{ .Title }}</a></h2>

@@ -1,0 +1,22 @@
+{{- $s := site.Data.studio_study -}}
+<details class="engineering">
+  <summary>Inside the audio engine</summary>
+  <p>The score in this example contains {{ $s.notes | lang.FormatNumber 0 }} note and drum events across {{ $s.bars }} bars. It runs at {{ $s.bpm }} beats per minute. The renderer writes 14 channels in one pass, two for each track. Keeping them on the same sample clock lets EMPI change the mix without playing the score again.</p>
+  <p>The Studio mixer uses Rust and WebAssembly. Studio can stream short pieces of audio to a phone while the full-resolution tracks stay available for editing and export. A published stereo recording contains the combined performance. A multitrack project retains the individual tracks.</p>
+</details>
+<details class="engineering">
+  <summary>How early could we hear the beat?</summary>
+  <p>Two browser views followed the same rehearsal. One listened and one watched in silence. Here’s what happened after the render started.</p>
+  <dl class="engineering-times">
+    <dt>{{ div $s.first 1000.0 | printf "%.2f" }} s</dt><dd>The first piece of rough audio was available.</dd>
+    <dt>{{ div $s.firstSound 1000.0 | printf "%.2f" }} s</dt><dd>The listening browser measured sound.</dd>
+    <dt>{{ div $s.render 1000.0 | printf "%.2f" }} s</dt><dd>All seven raw tracks had finished rendering.</dd>
+    <dt>{{ div $s.finished 1000.0 | printf "%.1f" }} s</dt><dd>Mixing, mastering, listening checks and saving were complete.</dd>
+  </dl>
+  <p>The silent view saw the same 26 changes and downloaded no audio pages. These timings describe one December 15, 2026 rehearsal on a private network. Device and network speeds vary.</p>
+</details>
+<details class="engineering">
+  <summary>How can you replay a decision?</summary>
+  <p>EMPI keeps the score, the sounds it used, the settings for each version and the results of the listening checks. A fingerprint of the file lets us compare two renders exactly. In a separate test, turning on the live preview left the finished master identical down to the last byte.</p>
+  <p>The Producer checks musical craft. A blind comparison lets Dylan judge a change by ear without knowing which take came later. The two answers can disagree. Keeping both helps reveal where the listening checks need work.</p>
+</details>
