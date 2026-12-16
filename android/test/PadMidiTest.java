@@ -8,7 +8,7 @@ public final class PadMidiTest {
     public static void main(String[] args) throws Exception {
         ArrayList<String> played = new ArrayList<>();
         PadMidi.Take take=new PadMidi.Take();
-        take.start(1_000_000L);
+        take.start(1_000_000L,120);
         PadMidi parser = new PadMidi((ch,n,v,t)->{
             played.add(ch+"/"+n+"/"+v);
             take.add(t,ch,n,v);
@@ -25,7 +25,7 @@ public final class PadMidiTest {
         assert PadMidi.pad(99,-1,0,true)==63;
         assert PadMidi.pad(100,-1,0,true)==-1;
         PadMidi.Take resumed=new PadMidi.Take();
-        resumed.restore(take.snapshot());
+        resumed.restore(take.snapshot(),take.bpm());
         assert Arrays.equals(take.export(),resumed.export());
         Sequence seq=MidiSystem.getSequence(new ByteArrayInputStream(resumed.export()));
         assert seq.getResolution()==480;
@@ -40,7 +40,13 @@ public final class PadMidiTest {
             }
         }
         assert hits==3;
-        take.start(0);
+        take.start(0,74);
+        take.add(810810000L,10,42,111);
+        resumed.restore(take.snapshot(),take.bpm());
+        Sequence slow=MidiSystem.getSequence(new ByteArrayInputStream(resumed.export()));
+        assert slow.getTracks()[0].get(1).getTick()==480;
+        assert Math.abs(slow.getMicrosecondLength()-912161)<4;
+        take.start(0,120);
         assert !take.add(601_000_000_000L,1,64,60) && take.size()==0;
         for(int i=0;i<10001;i++) take.add(i*1000000L,1,64,60);
         assert take.size()==10000;

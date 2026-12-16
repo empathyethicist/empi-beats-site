@@ -1,25 +1,33 @@
 # EMPI’s Studio for Android · private preview
 
+Version 0.2 opens the same Studio workspace inside Android. Projects, the archive, Taste, Samples, invitations, live progress, the Mixing Room and EMPI Asks use the installed system WebView. Studio and the external browser have separate account sessions. Open Asks once with the existing passkey. A supported WebView and credential provider are required. Founder recovery is a separate, explicitly confirmed browser flow.
+
+Tap **Play pads with this loop** in the Mixing Room or **Beat machine** in More. The native instrument covers the Studio window while the same loop continues. Back closes the instrument and reveals the existing session. If Studio cannot load, use **Play offline pads** or retry. Physical audio latency and WebView behavior still need a phone check.
+
 The native beat machine works offline. Use **Connect USB** with a class-compliant USB MIDI controller. Select a device if prompted. Studio reads its first output port and listens to all channels. In 16-pad mode, notes 36–51 play the selected bank. In 64-pad mode, notes 36–99 select banks A through D. Use **Learn**, tap a pad and play a hardware note to remap it. The app remembers mappings by controller name. A learned pad uses the selected bank in 16-pad mode and bank A in 64-pad mode.
 
-**Record MIDI** captures hits, velocity, input channel and timing for up to ten minutes or 10,000 hits. Stop and **Save .mid** with the system file picker before leaving. Playback sounds are short one-shots. Files preserve the original input notes with short synthetic note-offs, 480 ticks per quarter and a 120 BPM time base. The app has no microphone, storage or network permission. It sends no controller commands or clock. USB input closes when the activity stops. Reconnect after returning from another app.
+**Record MIDI** captures hits, velocity, input channel and timing for up to ten minutes or 10,000 hits. Stop and **Save .mid** with the system file picker before leaving. Playback sounds are short one-shots. Files preserve the original input notes with short synthetic note-offs, 480 ticks per quarter and the session tempo at opening, rounded to whole BPM (120 offline). The only requested permission is Internet. No microphone or general storage access. It sends no controller commands or clock. USB input closes when the activity stops. Reconnect after returning from another app.
 
-**Live Studio** and **EMPI Asks** hand off to the browser, which keeps its own passkeys, live sessions and permissions. For playing over a live loop use the web beat machine within Studio on a Web MIDI capable browser. Neither client forwards hardware input to the Performance Node. The native preview is a local instrument. Latency and compatibility still need a test on the target phone and controller.
+**Files and identity.** The app accepts Studio and Asks app links and uses the existing signing identity. Both verified links and passkeys rely on the server’s public Digital Asset Links file. A main-frame message listener restricted to Studio can display pads, bring up the system picker for a known export, or open the share sheet for an invitation. It cannot issue hardware commands. Downloads use the corresponding URL’s session, disallow redirects, check media type and length and stream directly to the file picker destination. The native app and browser keep MIDI local. No controller forwarding or clock synchronization.
+
+**Routing.** Keep the canonical HTTPS Studio address on every network. The existing tunnel reaches the authenticated front. Never use the private review listener as an app fallback. A future mesh route needs trusted HTTPS for the same hostname, equivalent account and recovery protections, and on-device handover tests.
 
 ## Build and check
 
 Use a full JDK 17 or 21, Android API 35, build tools with aapt2, R8 with D8, Python 3 and Node 22. Set ANDROID_JAR to the platform jar, R8_JAR to the compiler jar and BUILD_TOOLS to the tool directory. From the site repository run the following with a fresh private destination outside the checkout.
 
 ```sh
+export WEBKIT_AAR="$PRIVATE_BUILD/webkit.aar"
+curl -fSs https://dl.google.com/dl/android/maven2/androidx/webkit/webkit/1.14.0/webkit-1.14.0.aar -o "$WEBKIT_AAR"
 python3 android/build.py "$PRIVATE_BUILD/unsigned.apk"
 "$BUILD_TOOLS/aapt2" dump badging "$PRIVATE_BUILD/unsigned.apk"
 ```
 
-The build checks the MIDI decoder, banks, recording limits, restored take and exported file against the JVM MIDI reader. It generates all 64 mono 44.1 kHz PCM sounds from the web synthesis functions, tests their peaks and verifies uncompressed assets. Signing is a separate local operation with the authorized preview key. Keep that key and its passphrase on the signing machine. Verify the signed APK before transferring only the package and SHA-256 to the private Studio directory outside both site trees. The account route requires a Founder passkey session. Never add signing material or packages to the web archive, git, or service worker.
+The build pins AndroidX WebKit by digest, includes its license, and tests app link validation, export routing and streamed length checks. It checks the MIDI decoder, banks, recording limits, restored take and exported file against the JVM MIDI reader. It generates all 64 mono 44.1 kHz PCM sounds from the web synthesis functions, tests their peaks and verifies uncompressed assets. Signing is a separate local operation with the authorized preview key. Keep that key and its passphrase on the signing machine. Verify the signed APK before transferring only the package and SHA-256 to the private Studio directory outside both site trees. The account route requires a Founder passkey session. Never add signing material or packages to the web archive, git, or service worker.
 
 ## Phone acceptance
 
-1. Open the private preview from Studio, sign in with the Founder passkey, then approve installation in Android. Launch the app and wait for Ready.
+1. Open the private preview from Studio, sign in with the Founder passkey, then approve installation in Android. Install over 0.1. Open Asks and sign in within Studio. Check that a Studio HTTPS link opens the app, that a selected file saves, and that Android Back closes a sheet first.
 2. Play kick and snare together. Connect the controller over USB-C, tap Connect USB and try soft and hard hits, all four banks and a learned note.
 3. Record a short take. Unplug during the take and confirm silence, reconnect and check the mapping. Save the take and check channel, velocity and timing in a MIDI editor.
-4. Open Live Studio, confirm the browser session, return to the native app and reconnect. Compare touch and controller latency on the phone speaker or wired monitoring. Document the host, controller, mode and measured timing before claiming hardware support.
+4. With an authorized live take, tap Play loop, open the native pads, play and go back. Check the loop position, return to Asks, disconnect the network and test the offline pads. Compare touch and controller latency on the phone speaker or wired monitoring. Document the host, controller, mode and measured timing before claiming hardware support.

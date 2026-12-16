@@ -27,6 +27,10 @@ public final class StudioActivity extends Activity {
     private final Runnable[] fade = new Runnable[16];
     private final int[] sounds = new int[64];
     private final PadMidi.Take take = new PadMidi.Take();
+    private StudioWindow studio;
+    private ScrollView instrument;
+    private Button returnButton;
+    private int tempo=120;
     private SoundPool pool;
     private int bank, loaded, generation, wanted = -1, learn = -1;
     private boolean foreground, watching, wide, recording, saved;
@@ -38,7 +42,7 @@ public final class StudioActivity extends Activity {
     private Button connect, map, layout, record, save;
     private LinearLayout page;
 
-    private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
+    int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
     private TextView label(String s, int size, int color) {
         TextView v = new TextView(this);
         v.setText(s); v.setTextSize(size); v.setTextColor(color);
@@ -70,17 +74,24 @@ public final class StudioActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         manager = getSystemService(MidiManager.class);
-        ScrollView scroller = new ScrollView(this);
-        scroller.setBackgroundColor(NAVY);
-        scroller.setOnApplyWindowInsetsListener((v,w)->{
+        FrameLayout shell=new FrameLayout(this);
+        shell.setBackgroundColor(NAVY);
+        studio=new StudioWindow(this);
+        instrument=new ScrollView(this);
+        instrument.setBackgroundColor(NAVY);
+        instrument.setVisibility(View.GONE);
+        shell.addView(studio);
+        shell.addView(instrument);
+        shell.setOnApplyWindowInsetsListener((v,w)->{
             v.setPadding(w.getSystemWindowInsetLeft(),w.getSystemWindowInsetTop(),
                          w.getSystemWindowInsetRight(),w.getSystemWindowInsetBottom());
             return w;
         });
         page = new LinearLayout(this); page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(13),dp(15),dp(13),dp(24));
-        scroller.addView(page); setContentView(scroller);
-        label("EMPI’S STUDIO    /    ANDROID PREVIEW",12,GOLD).setLetterSpacing(.09f);
+        instrument.addView(page); setContentView(shell);
+        returnButton=button(row(),"‹  Back to Studio",v->showStudio());
+        style(returnButton,NAVY,GOLD);
         label("Beat machine",28,INK).setTypeface(Typeface.DEFAULT_BOLD);
         status = label("Tap the pads or connect a USB MIDI controller.",14,MUTED);
         LinearLayout r = row();
@@ -140,15 +151,14 @@ public final class StudioActivity extends Activity {
                     cancelLearn(); describe();
                 }).show();
         });
-        label("Open online in your browser",14,MUTED);
-        r=row();
-        button(r,"Live Studio",v->online("/studio/"));
-        button(r,"EMPI Asks",v->online("/asks"));
+        studio.load(state==null?entry(getIntent()):StudioRoute.HOME);
         if (state!=null) {
             selectBank(state.getInt("bank",0));
+            tempo=state.getInt("tempo",120);
+            if(state.getBoolean("instrument")) openPads(tempo);
             long[] events=state.getLongArray("events");
             if(events!=null && events.length>0) {
-                take.restore(events); saved=state.getBoolean("saved"); stopTake();
+                take.restore(events,state.getInt("recordedTempo",120)); saved=state.getBoolean("saved"); stopTake();
             }
         }
         AudioAttributes attrs=new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
@@ -193,7 +203,7 @@ public final class StudioActivity extends Activity {
     private final Runnable limit=()->stopTake();
     private void startTake() {
         if(loaded!=64) return;
-        take.start(System.nanoTime()); recording=true; saved=false;
+        take.start(System.nanoTime(),tempo); recording=true; saved=false;
         main.postDelayed(limit,600000);
         save.setVisibility(View.GONE); count.setText("Recording   ·   0 hits");
         record.setText("Stop"); style(record,GOLD,NAVY);
@@ -208,6 +218,8 @@ public final class StudioActivity extends Activity {
         super.onSaveInstanceState(state);
         state.putInt("bank",bank); state.putBoolean("saved",saved);
         state.putLongArray("events",take.snapshot());
+        state.putInt("tempo",tempo); state.putInt("recordedTempo",take.bpm());
+        state.putBoolean("instrument",instrument.getVisibility()==View.VISIBLE);
     }
     private void saveTake() {
         Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("audio/midi")
@@ -217,6 +229,7 @@ public final class StudioActivity extends Activity {
     }
     @Override protected void onActivityResult(int code,int result,Intent data) {
         super.onActivityResult(code,result,data);
+        if(studio.handle(code,result,data)) return;
         if(code!=1 || result!=RESULT_OK || data==null || data.getData()==null || take.size()==0) return;
         try(OutputStream out=getContentResolver().openOutputStream(data.getData(),"wt")) {
             if(out==null) throw new IOException();
@@ -224,9 +237,43 @@ public final class StudioActivity extends Activity {
         } catch(IOException|RuntimeException e) { count.setText("Couldn’t save. Try another folder."); return; }
         saved=true; count.setText(hits()+"   ·   Saved");
     }
-    private void online(String path) {
-        try { startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://studio.empibeats.com"+path))); }
-        catch(android.content.ActivityNotFoundException e) { status.setText("No browser found."); }
+    private String entry(Intent intent) {
+        if(!Intent.ACTION_VIEW.equals(intent.getAction())) return StudioRoute.HOME;
+        String url=intent.getDataString();
+        return StudioRoute.entry(url)?url:StudioRoute.HOME;
+    }
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if(!Intent.ACTION_VIEW.equals(intent.getAction()) || !StudioRoute.entry(intent.getDataString())) return;
+        String url=entry(intent);
+        if(recording) {
+            new AlertDialog.Builder(this).setMessage("Stop this MIDI take and open the Studio link?")
+                .setNegativeButton("Keep playing",null)
+                .setPositiveButton("Open",(dialog,i)->{showStudio();studio.load(url);}).show();
+        } else { showStudio();studio.load(url); }
+    }
+    void openPads(int bpm) {
+        if(instrument.getVisibility()==View.VISIBLE) return;
+        tempo=bpm;
+        // Keep the same WebView attached and visible beneath the instrument so
+        // an explicitly started loop keeps playing at its original position.
+        studio.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        studio.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        instrument.setVisibility(View.VISIBLE);
+        instrument.scrollTo(0,0);
+        returnButton.setText("‹  Back to Studio    ·    "+tempo+" BPM");
+        returnButton.requestFocus();
+    }
+    private void showStudio() {
+        if(instrument.getVisibility()!=View.VISIBLE) return;
+        disconnect();
+        instrument.setVisibility(View.GONE);
+        studio.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        studio.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+    }
+    @Override public void onBackPressed() {
+        if(instrument.getVisibility()==View.VISIBLE) showStudio();
+        else studio.back();
     }
 
     private final MidiManager.DeviceCallback changes = new MidiManager.DeviceCallback() {
@@ -334,11 +381,11 @@ public final class StudioActivity extends Activity {
         if(recording) stopTake();
         connect.setText("Connect USB"); status.setText("Tap the pads or connect a USB MIDI controller.");
     }
-    @Override protected void onStart() { super.onStart(); foreground=true; }
+    @Override protected void onStart() { super.onStart(); foreground=true; studio.resume(); }
     @Override protected void onStop() {
-        foreground=false; disconnect(); pool.autoPause(); super.onStop();
+        foreground=false; disconnect(); pool.autoPause(); studio.pause(); super.onStop();
     }
     @Override protected void onDestroy() {
-        main.removeCallbacksAndMessages(null); pool.release(); super.onDestroy();
+        main.removeCallbacksAndMessages(null); studio.destroy(); pool.release(); super.onDestroy();
     }
 }

@@ -37,26 +37,32 @@ final class PadMidi {
         return wide ? index : index + bank * 16;
     }
 
-    // Format 0, 480 ticks per quarter at 120 bpm. Preserve the player's timing,
+    // Format 0, 480 ticks per quarter at the selected tempo. Preserve the player's timing,
     // source note and channel. Drum note-offs are synthetic like the web export.
     static final class Take {
         private final ArrayList<Long> events = new ArrayList<>();
         private long start;
+        private int tempo=120;
+        int bpm() { return tempo; }
         long[] snapshot() {
             long[] copy = new long[events.size()];
             for (int i=0; i<copy.length; i++) copy[i]=events.get(i);
             return copy;
         }
-        void restore(long[] copy) {
+        void restore(long[] copy,int bpm) {
+            tempo=bpm;
             events.clear();
             for (long e : copy) events.add(e);
         }
         int size() { return events.size() / 2; }
-        void start(long now) { events.clear(); start = now; }
+        void start(long now,int bpm) {
+            if(bpm<30 || bpm>300) throw new IllegalArgumentException("Tempo");
+            events.clear(); start=now; tempo=bpm;
+        }
         boolean add(long time, int channel, int note, int velocity) {
             long nanos = Math.max(0, time - start);
             if (size() >= 10000 || nanos > 600000000000L) return false;
-            long tick = Math.round(nanos * 0.00000096);
+            long tick = Math.round(nanos * 480.0 / (1000.0 * Math.round(60000000.0 / tempo)));
             events.add((tick << 24) | ((143 + channel) << 16) | (note << 8) | velocity);
             events.add(((tick + 60) << 24) | ((127 + channel) << 16) | (note << 8));
             return size() < 10000;
@@ -75,7 +81,8 @@ final class PadMidi {
         byte[] export() {
             Collections.sort(events);
             ByteArrayOutputStream track = new ByteArrayOutputStream();
-            put(track, 0, 255, 81, 3, 7, 161, 32);
+            int micros=(int)Math.round(60000000.0 / tempo);
+            put(track, 0, 255, 81, 3, micros>>16, micros>>8, micros);
             int last = 0;
             for (long e : events) {
                 int tick = (int)(e >> 24);
