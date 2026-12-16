@@ -1,3 +1,4 @@
+import {mixingRoom} from './mixing.js';
 import { Monitor, barAt, nameOf } from './monitor.js';
 
 const $=id=>document.getElementById(id);
@@ -179,7 +180,7 @@ export function gainView(take,revision) {
   return take.events.findLast(e=>e.changes && (pass==null || e.pass===pass))?.changes || null;
 }
 
-export function liveStudio({stop,asks,groups,openProject,artist,onAuth}) {
+export function liveStudio({stop,asks,groups,openProject,artist,onAuth,pinned}) {
   const room=$('live');
   let selected=null, target, nonce, next, current, stamp='', paused=false, request, timer, tick=0, rows=[];
   let revKeys, lastBar, lastView, lastSource, receiptKey, wanted, lastMessage='', notice='', connected=true;
@@ -193,6 +194,7 @@ export function liveStudio({stop,asks,groups,openProject,artist,onAuth}) {
     if (!r.ok) throw Error(result.error || 'Try again.');
     return result;
   };
+  const mixing=mixingRoom({post,artist,stopOther:()=>{monitor.stop();draw();}});
   function draw() {
     cancelAnimationFrame(tick);
     if (!room.open || !monitor.take) return;
@@ -307,7 +309,7 @@ export function liveStudio({stop,asks,groups,openProject,artist,onAuth}) {
           play.onclick=()=>{
             if (monitor.comparison) {output('Pause the current comparison first.');return;}
             notice='';wanted=null;
-            monitor.compare(change);
+            mixing.pause();monitor.compare(change);
           };
           item.append(play);
         }
@@ -343,6 +345,7 @@ export function liveStudio({stop,asks,groups,openProject,artist,onAuth}) {
       notice='';
     }
     monitor.update(t);
+    mixing.update(t);
     const last=t.events.at(-1);
     const event=last?.phase===t.phase?last:{phase:t.phase};
     $('live-cue').hidden=!t.score.moments?.length;
@@ -401,7 +404,7 @@ export function liveStudio({stop,asks,groups,openProject,artist,onAuth}) {
     if (!room.open) return;
     if (!t) { room.close();return; }
     if (monitor.take?.id===t.id) return render(t);
-    if (!monitor.playing && !target) return join(t);
+    if (!monitor.playing && !target && !mixing.busy) return join(t);
     next=t;
     $('live-next').textContent='Join take '+t.number;
     $('live-next').hidden=false;
@@ -415,7 +418,10 @@ export function liveStudio({stop,asks,groups,openProject,artist,onAuth}) {
     const timeout=setTimeout(()=>ctrl.abort(),first?2500:18000);
     let wait=0;
     try {
-      const r=await fetch('/api/live'+(stamp?'?after='+stamp:''),{signal:ctrl.signal,cache:'no-store',redirect:'error'});
+      const query=new URLSearchParams(), started=Date.now();
+      if (stamp) query.set('after',stamp);
+      if (pinned) query.set('room',pinned);
+      const r=await fetch('/api/live'+(query.size?'?'+query:''),{signal:ctrl.signal,cache:'no-store',redirect:'error'});
       if (request!==ctrl) return;
       if (r.status===401 || r.status===403) {
         if (room.open) room.close();
@@ -430,12 +436,13 @@ export function liveStudio({stop,asks,groups,openProject,artist,onAuth}) {
       if (request!==ctrl) return;
       const recovered=!connected;
       connected=true;
+      if (!stamp) mixing.clock(reply.clock,Date.now()-started);
       stamp=reply.stamp;
       if (!reply.unchanged) change(reply.take);
       else if (recovered) draw();
-      if (first && current?.active && !document.querySelector('dialog[open]')) {join(current);return true;}
+      if (first && (current?.active || (pinned && current?.room)) && !document.querySelector('dialog[open]')) {join(current);return true;}
     } catch {
-      if (request===ctrl) {connected=false;draw();}
+      if (request===ctrl) {connected=false;mixing.pause();draw();}
       wait=2400;
     } finally {
       clearTimeout(timeout);
@@ -445,19 +452,20 @@ export function liveStudio({stop,asks,groups,openProject,artist,onAuth}) {
   }
   function visible() {
     if (document.hidden) {
-      if (room.open) {monitor.stop();draw();}
+      if (room.open) {mixing.pause();monitor.stop();draw();}
       request?.abort();request=null;clearTimeout(timer);
     } else if (!paused) {stamp='';refresh();}
   }
   $('live-next').onclick=()=>join(next);
   $('rejoin').onclick=()=>join(current);
   $('live-play').onclick=()=>{
+    mixing.pause();
     notice='';
     if (monitor.playing || monitor.offer) {monitor.stop();draw();} else monitor.play();
   };
   $('live-bar').oninput=event=>seek(Number(event.target.value));
   $('live-mix').onchange=event=>{notice='';monitor.select(event.target.value);draw();};
-  $('live-asks').onclick=()=>{monitor.stop();draw();asks();};
+  $('live-asks').onclick=()=>{mixing.pause();monitor.stop();draw();asks();};
   $('live-open-project').onclick=()=>{
     const id=monitor.take.project, bar=monitor.bar;
     room.close();openProject(id,bar);
@@ -543,14 +551,14 @@ export function liveStudio({stop,asks,groups,openProject,artist,onAuth}) {
     shareWith(choosing,audience.value);
   };
   room.addEventListener('close',()=>{
-    dismiss();monitor.dispose();cancelAnimationFrame(tick);closeForm();rows=[];wanted=null;receiptKey=null;
+    dismiss();mixing.dispose();monitor.dispose();cancelAnimationFrame(tick);closeForm();rows=[];wanted=null;receiptKey=null;
     $('live-lanes').replaceChildren();$('live-receipts').replaceChildren();
   });
   window.addEventListener('resize',()=>{
     if (room.open && monitor.take) {sections(monitor.take.score);render(monitor.take);}
   });
   document.addEventListener('visibilitychange',visible);
-  window.addEventListener('pagehide',()=>{request?.abort();request=null;clearTimeout(timer);monitor.dispose();});
+  window.addEventListener('pagehide',()=>{request?.abort();request=null;clearTimeout(timer);mixing.dispose();monitor.dispose();});
   window.addEventListener('pageshow',e=>{if(e.persisted)visible();});
   return {start:()=>refresh(true),projectChanged:()=>{if (room.open && monitor.take) render(monitor.take);}};
 }

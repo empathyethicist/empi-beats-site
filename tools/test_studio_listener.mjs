@@ -296,3 +296,13 @@ test('same-tab deep links respect the room, wait for the note and follow only th
   r.link('#p=p20260101-001');
   assert.deepEqual(r.opened,['p20260101-001']);
 });
+
+test('an ensemble has monitor headroom and returning to stereo removes the trim',()=>{
+  const p=new StudioPlayer({lanes:[{lane:'kick'},{lane:'lead'}]},()=>{},()=>{});
+  const values=[],audible=[];
+  p.engine={strip:(at,value)=>values.push([at,value.gainDb,value.clip]),mix:(i,g,m)=>{if(!m)audible.push(i);},node:{port:{postMessage(){}}}};
+  p.select(['kick','lead']);
+  assert.deepEqual(audible,[1,2]);
+  p.select(['master']);
+  assert.deepEqual(values,[['master',-6,true],['master',0,false]]);
+});

@@ -94,7 +94,8 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
     $('#open-export').disabled = true;
     const ticket = ++S.opening;
     stop(); S.player?.dispose(); S.player = null; S.project = null;
-    S.pos = 0; S.mute.clear(); S.solo.clear(); S.draws = []; S.blk = -1;
+    S.mixChannel=null;
+        S.pos = 0; S.mute.clear(); S.solo.clear(); S.draws = []; S.blk = -1;
     S.map = null; S.sections = []; S.duration = 0; S.loop = false;
     $('#loop').setAttribute('aria-pressed','false'); $('#play').disabled = true;
     $('#lanes').replaceChildren(); $('#strip').replaceChildren(); status('');
@@ -345,7 +346,7 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
       container.append(channel);
       channel.addEventListener('change', () => {
         S.solo.clear(); S.mute.clear();
-        if (channel.value !== 'master') S.solo.add(channel.value);
+        S.mixChannel=channel.value==='master'?null:channel.value;
         updateMode(); refresh();
       });
     }
@@ -380,7 +381,7 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
     $('#reset-mix').onclick = () => { S.player.set(channel.value,Object.fromEntries(fields.map(([k]) => [k,0]))); refresh(); };
     refresh();
   }
-  const lanesMode = () => S.mute.size > 0 || S.solo.size > 0;
+  const lanesMode = () => !!S.mixChannel || S.mute.size > 0 || S.solo.size > 0;
   function audible(l) { return S.solo.size ? S.solo.has(l) : !S.mute.has(l); }
   function updateMode() {
     // The status line shows only when you hear something other than the full mix.
@@ -394,8 +395,10 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
       row.querySelector('[aria-label^="Mute"]')?.setAttribute('aria-pressed',String(S.mute.has(key)));
       row.querySelector('[aria-label^="Solo"]')?.setAttribute('aria-pressed',String(S.solo.has(key)));
     });
-    S.monitorChannel?.(solo[0] || selectedNames()[0] || 'master');
-    if (S.playing) S.player.select(selectedNames()); else tick(true);
+    S.monitorChannel?.(S.mixChannel || solo[0] || selectedNames()[0] || 'master');
+    const names=selectedNames();
+    if (S.playing && names.join()!==S.player.wanted?.join()) S.player.select(names);
+    else tick(true);
   }
   function selectedNames() {
     return lanesMode() ? S.player.names.filter(l=>l!=='master' && audible(l)) : ['master'];
@@ -980,6 +983,7 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
   });
   $('#open-note').addEventListener('click', openNote);
   $('#mixer').addEventListener('click', (e) => { const mt = $('#mt'); const on = !mt.hasAttribute('data-mixer'); if (on) mt.setAttribute('data-mixer', ''); else mt.removeAttribute('data-mixer');
+    if (!on && S.mixChannel) { S.mixChannel=null;updateMode(); }
     $('#monitor').hidden = !on;
     e.currentTarget.setAttribute('aria-pressed', String(on)); requestAnimationFrame(() => { redraw(); tick(true); }); });
   $('#zoom').addEventListener('click', (e) => { const mt = $('#mt'); const z = !mt.hasAttribute('data-zoom'); if (z) mt.setAttribute('data-zoom', ''); else mt.removeAttribute('data-zoom');
@@ -1120,6 +1124,7 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
     const params = new URLSearchParams(location.search);
     const account = await accounts.connect();
     const showAsks = params.get('view') === 'asks';
+    const pinned=/^[a-f0-9]{32}$/.test(params.get('room'))?params.get('room'):null;
     publicRoom = website && (!account || params.get('view')==='recordings');
     artist = !publicRoom && account?.role === 'artist';
     document.documentElement.toggleAttribute('data-listening',publicRoom);
@@ -1134,7 +1139,7 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
       for (const item of $('#more .more-list').children) if (!['install','install-help','zoom'].includes(item.id)) item.hidden = true;
       $('#loop').setAttribute('aria-label','Loop this interval');
       $('#to-section').setAttribute('aria-label','Back to the start of this interval');
-      if (showAsks && !$('#entry').open) accounts.signin();
+      if ((showAsks || pinned) && !$('#entry').open) accounts.signin();
       const rows = await loadLibrary();
       let last;
       try { last = localStorage.getItem('empi-last-recording'); } catch { /* no storage */ }
@@ -1152,12 +1157,12 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
       }
     }
     live=liveStudio({
-      stop,artist,groups:async()=>{
+      stop,artist,pinned,groups:async()=>{
         const {projects}=await api('/api/projects');
         const people=website?(await api('/account/artists')).artists:null;
         return {projects,people};
       },asks:()=>$('#open-asks').click(),
-      onAuth:()=>location.replace('/studio/?view=asks'+(focusKey?'&focus='+focusKey:'')),
+      onAuth:()=>location.replace(pinned?'/studio/?room='+pinned:'/studio/?view=asks'+(focusKey?'&focus='+focusKey:'')),
       openProject:async(id,bar)=>{await open(id);if(S.project?.id===id && S.map) seek(S.map.secOfBar(bar));},
     });
     const watching=live.start();
@@ -1169,7 +1174,12 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
     if (!artist) {
       const available=()=>!joined && !document.hidden && !S.playing && !drafts.size &&
         !document.querySelector('dialog[open]') && ![...document.querySelectorAll('textarea')].some(t=>t.value.trim());
-      if (available() && await activeJam() && available()) openJam();
+      if (pinned && !joined && !artist) {
+        const info=$('#rejoin');
+        info.hidden=false;info.textContent='Session unavailable · Return to Studio';
+        info.onclick=()=>location.replace('/studio/');
+      }
+      if (!pinned && available() && await activeJam() && available()) openJam();
       if (!joined && showAsks && !document.querySelector('dialog[open]')) $('#open-asks').click();
       else loadAsks();
     }

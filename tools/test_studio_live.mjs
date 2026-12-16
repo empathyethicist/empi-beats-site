@@ -182,3 +182,28 @@ test('Loss of a change or an interruption stops its sound. A deliberately paused
   assert.equal(m.playing,false);
   assert.equal(m.frame,88200);
 });
+
+import {parts,phase,strip} from '../static/studio-app/mixing.js';
+
+test('late listeners join the same point in a loop, including either side of the clock boundary',()=>{
+  const r={at:2000,frames:44100*3};
+  assert.equal(phase(r,6000),1);
+  assert.equal(phase(r,1500),2.5);
+  assert.equal(phase(r,8000),0);
+});
+
+test('a private offset follows the latest mix and never overwrites its channel',()=>{
+  const base={gainDb:3,pan:.5,midDb:-3,midHz:525};
+  const offset={gainDb:-2,pan:.9,midDb:1};
+  const s=strip(base,offset);
+  assert.equal(s.gainDb,1);assert.equal(s.pan,1);assert.equal(s.midDb,-2);assert.equal(s.midHz,525);
+  assert.equal(strip({...base,gainDb:1},offset).gainDb,-1);
+  assert.equal(strip(base).gainDb,3);
+});
+
+test('reject partial stem windows and overlong mobile loops before decoding',()=>{
+  const r={sizes:Array(7).fill(10),lanes:Array(7),frames:44100};
+  assert.equal(parts(r,new ArrayBuffer(70)).length,7);
+  assert.throws(()=>parts(r,new ArrayBuffer(69)));
+  assert.throws(()=>parts({...r,frames:44100*9},new ArrayBuffer(70)));
+});

@@ -227,6 +227,9 @@ export class StudioPlayer {
     this.abort = new AbortController();
     this.generation++;
     if (!this.engine || this.audio) return;
+    // Allow headroom for the summed track taps. Keep the stereo master untouched.
+    const ensemble=names.length>1;
+    this.engine.strip?.('master',{gainDb:ensemble?-6:0,clip:ensemble,clipDb:-1.5});
     const lanes = names.map((name) => this.names.indexOf(name));
     this.names.forEach((_,i) => this.engine.mix(i,1,!lanes.includes(i)));
     this.engine.node.port.postMessage({ op:'listen',lanes,generation:this.generation,end:Math.round(this.duration*RATE) });

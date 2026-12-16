@@ -139,6 +139,31 @@
       <p class="live-detail" id="live-detail"></p>
       <button class="pill" type="button" id="live-next" hidden>Join new take</button>
     </div>
+    <section id="mix-room" aria-labelledby="mix-title" hidden>
+      <div class="mix-head"><h3 id="mix-title">Mixing Room</h3><span id="mix-state"></span></div>
+      <p id="mix-activity"></p>
+      <div class="mix-listen">
+        <button id="mix-start" type="button" class="pill pill-signal">Play loop</button>
+        <div><span id="mix-bars"></span> · Dry monitor<progress id="mix-progress" value="0" max="1" aria-label="Loop position"></progress></div>
+      </div>
+      <div class="mix-parts">
+        <select id="mix-part" aria-label="Adjust a part"></select>
+        <output id="mix-level" aria-label="Channel level"></output>
+        <button id="mix-solo" type="button" class="pill">Solo</button>
+      </div>
+      <div class="mix-faders">
+        <label>Trim<input id="mix-gainDb" type="range" min="-18" max="6" step=".5" value="0"><output id="mix-gainDb-value"></output></label>
+        <label>Pan<input id="mix-pan" type="range" min="-1" max="1" step=".02" value="0"><output id="mix-pan-value"></output></label>
+        <label><span id="mix-freq"></span><input id="mix-midDb" type="range" min="-6" max="6" step=".5" value="0"><output id="mix-midDb-value"></output></label>
+      </div>
+      <div class="mix-actions">
+        <button id="mix-compare" class="pill" type="button">Hear EMPI only</button>
+        <button id="mix-reset" class="pill" type="button">Reset</button>
+        <button id="mix-apply" class="pill" type="button">Share move</button>
+        <button id="mix-undo" class="pill" type="button">Undo move</button>
+      </div>
+      <p id="mix-status" role="status"></p>
+    </section>
     <div class="live-grid" id="live-grid">
       <div id="live-sections" aria-hidden="true"></div>
       <div id="live-lanes" role="group" aria-label="Select a part and a bar"></div>

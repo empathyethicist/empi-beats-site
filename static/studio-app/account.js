@@ -79,7 +79,9 @@ async function confirm() {
     try { localStorage.setItem('empi-has-passkey','1'); } catch { /* optional hint */ }
     const target = params.get('focus');
     const focus = /^[a-f0-9]{32}$/.test(target) ? '&focus='+target : '';
-    location.replace(result.account.role==='founder' && !register ? home+focus : path);
+    const room=params.get('room');
+    const back=/^[a-f0-9]{32}$/.test(room)?path+'?room='+room:home+focus;
+    location.replace(result.account.role==='founder' && !register ? back : path);
   } catch (e) {
     if (request.signal.aborted) return;
     if (e.name === 'NotAllowedError' || e.name === 'AbortError') state.textContent = 'Cancelled. You can try again.';
