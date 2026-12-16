@@ -7,7 +7,9 @@
     <button class="nav-toggle" aria-label="Toggle menu" onclick="this.parentElement.classList.toggle('open')">&#9776;</button>
     <ul class="nav-links">
       {{ range .Site.Menus.main }}
+      {{ if not (and $.IsHome (eq .URL "https://studio.empibeats.com/")) }}
       <li><a href="{{ .URL }}"{{ if $.IsMenuCurrent "main" . }} class="active"{{ end }}>{{ .Name }}</a></li>
+      {{ end }}
       {{ end }}
     </ul>
   </div>

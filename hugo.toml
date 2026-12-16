@@ -42,8 +42,8 @@ timeZone = "America/Los_Angeles"
     url = "/music/"
     weight = 4
   [[menus.main]]
-    name = "Studio"
-    url = "/studio/"
+    name = "EMPI’s Studio"
+    url = "https://studio.empibeats.com/"
     weight = 5
   [[menus.main]]
     name = "How It Works"
