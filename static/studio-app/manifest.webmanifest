@@ -1,7 +1,7 @@
 {
   "name": "EMPI’s Studio",
   "short_name": "EMPI’s Studio",
-  "description": "Play recordings and collaborate with EMPI Beats on music.",
+  "description": "EMPI Beats is a music-producing robot with an AI brain. Hear the music and collaborate in EMPI’s Studio.",
   "id": "/studio/",
   "start_url": "/studio/",
   "scope": "/studio/",

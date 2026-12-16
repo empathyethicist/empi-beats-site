@@ -499,14 +499,18 @@ import { accounts } from './account.js';
     const now = el('p', { class: 'ask-now', 'aria-live': 'polite', text: '' });
     const out = el('p', { class: 'form-state ask-out', 'aria-live': 'polite' });
     let hear;
+    const archive = /^https:\/\/(?:www\.loc\.gov|dl\.ndl\.go\.jp)\//.test(a.url)
+      ? el('a', { class:'pill',href:a.url,target:'_blank',rel:'noopener noreferrer',text:'Hear it at the archive' })
+      : null;
     if (a.listen) {
       const pad = el('button', { type: 'button', class: 'ask-pad ask-pad-one', 'aria-pressed': 'false', 'aria-label': 'Play the record' }, el('span', { text: 'Play' }));
-      pad.addEventListener('click', () => card._tour && card._tour.jump(0));
+      pad.addEventListener('click', () => tapTour(card,0));
       card._order = [{ src: a.listen, label: 'the record' }]; card._pads = [pad]; card._now = now;
-      hear = el('div', { class: 'ask-hear' }, el('div', { class: 'ask-pads ask-pads-one' }, pad), seekRow(card));
-    } else hear = el('a', { class: 'pill', href: a.url, target: '_blank', rel: 'noopener', text: 'Hear it at the archive' });
+      hear = el('div', { class: 'ask-hear' }, el('div', { class: 'ask-pads ask-pads-one' }, pad), seekRow(card), now);
+      if (archive) { archive.hidden = true; hear.append(archive); card._archive = archive; }
+    } else hear = archive || el('p',{class:'ask-why',text:'No listening copy yet.'});
     const answers = el('div', { class: 'ask-answers' });
-    const next = () => { const n = card.nextElementSibling; setTimeout(() => { if (n) n.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, 1200); };
+    const next = () => { const n = card.nextElementSibling; setTimeout(() => { if (n?.isConnected && (!card._order || visibleCard === card)) n.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, 1200); };
     const decide = (decision) => async () => {
       answers.querySelectorAll('button').forEach((x) => { x.disabled = true; });
       try {
@@ -520,7 +524,7 @@ import { accounts } from './account.js';
     const later = el('button', { type: 'button', class: 'pill ask-same', text: 'Later' }); later.addEventListener('click', () => { out.textContent = 'Still waiting for you.'; next(); });
     const yes = el('button', { type: 'button', class: 'ask-heart', 'aria-label': 'Use it' }); yes.innerHTML = HEART; yes.append(el('span', { text: 'Use it' })); yes.addEventListener('click', decide('approve'));
     answers.append(no, later, yes);
-    card.append(...[el('h3', { class: 'ask-title', text: title }), facts, hear, pick, why, now, answers, out].filter(Boolean));
+    card.append(...[el('h3', { class: 'ask-title', text: title }), facts, hear, pick, why, answers, out].filter(Boolean));
     return card;
   }
   // A guest artist's notes part: no audio yet (EMPI voices it once it is used), so a plain call.
@@ -576,7 +580,7 @@ import { accounts } from './account.js';
     }
     const order = crypto.getRandomValues(new Uint8Array(1))[0] & 1 ? sides : [sides[1], sides[0]];
     const card = el('section', { class: 'ask-card', 'aria-label': title });
-    const pads = order.map((s, i) => { const b = el('button', { type: 'button', class: 'ask-pad', 'aria-pressed': 'false', 'aria-label': `Play ${i + 1}` }, el('span', { text: String(i + 1) })); b.addEventListener('click', () => card._tour && card._tour.jump(i)); return b; });
+    const pads = order.map((s, i) => { const b = el('button', { type: 'button', class: 'ask-pad', 'aria-pressed': 'false', 'aria-label': `Play ${i + 1}` }, el('span', { text: String(i + 1) })); b.addEventListener('click', () => tapTour(card,i)); return b; });
     const now = el('p', { class: 'ask-now', 'aria-live': 'polite', text: '' });
     const out = el('p', { class: 'form-state ask-out', 'aria-live': 'polite' });
     const answers = el('div', { class: 'ask-answers' });
@@ -588,7 +592,7 @@ import { accounts } from './account.js';
         out.textContent = `${choice === 'same' ? 'Same.' : `You chose ${choice === 'first' ? 1 : 2}.`} 1 was ${order[0].label}, 2 was ${order[1].label}.${kept}`;
         card.dataset.done = ''; askDone(a);
         const next = card.nextElementSibling;
-        setTimeout(() => { if (next) next.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, 1400);
+        setTimeout(() => { if (next?.isConnected && visibleCard === card) next.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, 1400);
       } catch (e) { out.textContent = `Not saved (${e.message}).`; answers.querySelectorAll('button').forEach((x) => { x.disabled = false; }); }
     };
     const heart = (i) => { const b = el('button', { type: 'button', class: 'ask-heart', 'aria-label': `${i + 1} is better` }); b.innerHTML = HEART; b.append(el('span', { text: String(i + 1) })); b.addEventListener('click', answer(i === 0 ? 'first' : 'second')); return b; };
@@ -599,10 +603,14 @@ import { accounts } from './account.js';
     return card;
   }
   let cuts = false;
-  function startTour(card) {
+  function tapTour(card,index) {
+    if (card._tour) card._tour.jump(index);
+    else { visibleCard = card; startTour(card,index); }
+  }
+  function startTour(card,index = 0) {
     stopTour();
     if (document.hidden || !$('#asks').open || !card.isConnected || !card._order) return;
-    card._tour = feedTour = tour(card,clock,cuts);
+    card._tour = feedTour = tour(card,clock,cuts,index);
   }
   function stopTour() { if (feedTour) feedTour.stop(); feedTour = null; }
   // Two kinds of asks share the feed: blind taste (pairs) and samples to approve; the filter shows one kind or both.
@@ -653,6 +661,34 @@ import { accounts } from './account.js';
       el('p', { class: 'ask-facts', text: 'The Producer only changes when you say so.' }));
     return card;
   }
+  // A long title or larger type can make a card taller than the screen.
+  // The card at the viewport centre owns playback, regardless of its height.
+  function followCards(feed) {
+    let frame = 0;
+    function update() {
+      frame = 0;
+      if (!$('#asks').open || document.hidden) return;
+      const r = feed.getBoundingClientRect();
+      const card = document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('.ask-card');
+      const next = card?._order && card.parentElement === feed ? card : null;
+      if (visibleCard === next && feedTour?.card === next) return;
+      visibleCard = next;
+      if (next) startTour(next);
+      else stopTour();
+    }
+    function queue() { if (!frame) frame = requestAnimationFrame(update); }
+    const size = new ResizeObserver(queue);
+    size.observe(feed);
+    feed.addEventListener('scroll',queue,{passive:true});
+    window.addEventListener('pageshow',queue);
+    queue();
+    return { disconnect() {
+      cancelAnimationFrame(frame);
+      feed.removeEventListener('scroll',queue);
+      window.removeEventListener('pageshow',queue);
+      size.disconnect();
+    } };
+  }
   let feedSeen = null, feedRequest = 0, visibleCard = null;
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) stopTour();
@@ -693,16 +729,7 @@ import { accounts } from './account.js';
       if (!n) { feed.append(el('section', { class: 'ask-card' }, el('p', { class: 'ask-title', text: askFilter === 'samples' ? 'No samples waiting for you.' : 'Nothing waiting. EMPI will ask when it is unsure.' }))); return; }
       for (const a of asks) feed.append(askCard(a));
       feed.append(el('section', { class: 'ask-card' }, el('p', { class: 'ask-title', text: 'That’s everything EMPI was unsure about.' })));
-      feedSeen = new IntersectionObserver((entries,observer) => {
-        if (observer !== feedSeen || !$('#asks').open) return;
-        for (const e of entries) {
-          if (e.isIntersecting && e.intersectionRatio >= .6 && e.target._order) {
-            visibleCard = e.target;
-            if (feedTour?.card !== visibleCard) startTour(visibleCard);
-          } else if (visibleCard === e.target) { visibleCard = null; stopTour(); }
-        }
-      }, { root: feed, threshold: [0, 0.6] });
-      feed.querySelectorAll('.ask-card').forEach((x) => feedSeen.observe(x));
+      feedSeen = followCards(feed);
     }
   }
 
@@ -714,7 +741,14 @@ import { accounts } from './account.js';
     if (samplerPlayer && samplerPlayer.dataset.src === src && !samplerPlayer.paused) { samplerPlayer.pause(); btn.setAttribute('aria-pressed', 'false'); $('#sampler-now').textContent = ''; return; }
     stop(); if (askPlayer) askPlayer.pause(); if (samplerPlayer) samplerPlayer.pause();
     $('#sampler-list').querySelectorAll('button[aria-pressed]').forEach((x) => x.setAttribute('aria-pressed', String(x === btn)));
-    const me = new Audio(src); samplerPlayer = me; me.dataset.src = src; me.play().catch(() => {});
+    const me = new Audio(src); samplerPlayer = me; me.dataset.src = src;
+    const unavailable = () => {
+      if (samplerPlayer !== me) return;
+      btn.setAttribute('aria-pressed','false');
+      $('#sampler-now').textContent = 'Audio unavailable. Tap the clip to retry.';
+    };
+    me.addEventListener('error',unavailable,{once:true});
+    me.play().catch(unavailable);
     $('#sampler-now').textContent = '';
     if (segments) me.addEventListener('timeupdate', () => {
       if (samplerPlayer !== me || me.paused) return;

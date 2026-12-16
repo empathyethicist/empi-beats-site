@@ -84,3 +84,116 @@ test('Archive sample stays seekable and releases a pending metadata load', async
   await turn();
   assert.ok(players[1].paused && !players[1].src);
 });
+
+test('If cueing is unavailable, both originals seek to the note at their own tempo',async t=>{
+  const {card,players}=fixture(t);
+  card._order[0].start_s=12;
+  card._order[1].start_s=16;
+  mock.method(globalThis,'fetch',async()=>new Response('not a table',{status:422}));
+  const ctl=tour(card,String,true,1);
+  t.after(()=>ctl.stop());
+  await turn();
+  for (const audio of players) {
+    audio.duration=102;
+    audio.dispatchEvent(new Event('loadedmetadata'));
+  }
+  await turn();
+  assert.equal(players.length,2);
+  assert.equal(players[1].currentTime,16);
+  assert.equal(players[0].paused,true);
+  ctl.jump(0);
+  assert.equal(players[0].currentTime,12);
+  assert.equal(players[1].paused,true);
+  card._seek.value='23';
+  card._seek.onchange();
+  ctl.jump(1);
+  assert.equal(players[1].currentTime,27);
+});
+
+test('A hung load retries once, exposes the archive, and accepts a new tap without losing the card',async t=>{
+  const {card,players}=fixture(t);
+  card._order=[{src:'/acquire-media/loc_jukebox/jukebox-92.mp3'}];
+  card._pads.length=1;
+  card._archive={hidden:true};
+  t.mock.timers.enable({apis:['setTimeout']});
+  const ctl=tour(card,String,true,0,250);
+  t.after(()=>ctl.stop());
+  t.mock.timers.tick(250);
+  assert.equal(players[0].reset,true);
+  t.mock.timers.tick(400);
+  t.mock.timers.tick(250);
+  t.mock.timers.tick(20000);
+  assert.equal(players.length,2);
+  assert.equal(card._archive.hidden,false);
+  assert.match(card._now.textContent,/retry/);
+  ctl.jump(0);
+  const a=players[2];
+  a.duration=72;
+  a.dispatchEvent(new Event('loadedmetadata'));
+  await turn();
+  assert.equal(card._archive.hidden,true);
+  assert.equal(a.paused,false);
+  a.currentTime=25;
+  ctl.jump(0);
+  assert.equal(a.paused,true);
+  t.mock.timers.tick(2000);
+  ctl.jump(0);
+  assert.equal(a.currentTime,25);
+  assert.equal(a.paused,false);
+  ctl.stop();
+  t.mock.timers.tick(2000);
+  assert.equal(players.length,3);
+});
+
+test('A stopped card never starts a delayed retry or steals sound from its neighbour',async t=>{
+  const {card,players}=fixture(t);
+  t.mock.timers.enable({apis:['setTimeout']});
+  const ctl=tour(card,String,false);
+  players[1].onerror();
+  assert.ok(players.every(p=>p.paused && p.reset));
+  ctl.stop();
+  t.mock.timers.tick(4000);
+  assert.equal(players.length,2);
+  assert.equal(card._now.textContent,'');
+});
+
+test('A tap plays a browser-blocked side, and a late promise from an old side cannot reclaim it',async t=>{
+  const {card,players}=fixture(t);
+  const ctl=tour(card,String,false);
+  t.after(()=>ctl.stop());
+  let reject;
+  players[0].play=()=>new Promise((_,bad)=>{reject=bad;});
+  for (const a of players) {
+    a.duration=4;
+    a.dispatchEvent(new Event('loadedmetadata'));
+  }
+  await turn();
+  ctl.jump(1); await turn();
+  reject(new Error('cancelled'));
+  await turn();
+  assert.equal(card._now.textContent,'Playing 2');
+  players[0].play=()=>Promise.reject(new DOMException('Requires tap','NotAllowedError'));
+  ctl.jump(0); await turn();
+  assert.equal(card._now.textContent,'Tap to play');
+  players[0].play=Audio.prototype.play;
+  ctl.jump(0); await turn();
+  assert.equal(card._now.textContent,'Playing 1');
+});
+
+test('Cue truncation cannot leave one side playing alone or silently compare the wrong bar',async t=>{
+  const {card,players}=fixture(t);
+  card._order[0].start_s=12;
+  card._order[1].start_s=14;
+  const calls=[];
+  mock.method(globalThis,'fetch',async url=>{
+    const cue=url.split('?cue=')[1];calls.push(cue);
+    return cue==='info' ? Response.json({seconds:78})
+      : new Response('abc',{headers:{'content-length':cue==='12000'?10:3,'content-type':'audio/mp4'}});
+  });
+  const ctl=tour(card,String,true);
+  t.after(()=>ctl.stop());
+  await turn();
+  assert.deepEqual(calls,['info','info','12000','14000']);
+  assert.ok(players.every(a=>a.paused && a.src.startsWith('/')));
+  assert.equal(players.length,2);
+});
