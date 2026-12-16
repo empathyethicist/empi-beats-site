@@ -2,7 +2,7 @@
 import { StudioPlayer, tempoMap } from './player.js';
 import { tour, samplerPreview } from './tour.js';
 import { accounts } from './account.js';
-import { liveStudio, activeJam, freshBeat } from './live.js';
+import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
 // EMPI Studio — the Founder's room: hear a project, see what EMPI did on the bar grid, solo and
 // mute lanes, leave a note on a bar, answer EMPI's blind listens, open any project.
 (() => {
@@ -103,7 +103,7 @@ import { liveStudio, activeJam, freshBeat } from './live.js';
     try {
       const p = publicRoom ? await recording(id) : await api('/api/projects/'+id);
       if (ticket !== S.opening) return;
-      S.project = p; history.replaceState(null, '', `#p=${id}`);
+      S.project = p; if ($("#jam").open) jamProject(); history.replaceState(null, '', `#p=${id}`);
       document.querySelectorAll('.project').forEach((n) => n.setAttribute('aria-current', String(n.dataset.id === id)));
       const ramps = (((p.session || {}).stages || {}).fluidity || {}).tempo?.ramps || [];
       S.map = tempoMap(p.bpm || 90, ramps);
@@ -889,7 +889,7 @@ import { liveStudio, activeJam, freshBeat } from './live.js';
   const ROLE_WORDS = { lead: 'Lead', follow: 'Follow', drop: 'Drop', trade: 'Trade', fill: 'Fill' };
   const INTENT_WORDS = { following_dylan: 'following you', taking_lead: 'taking the lead', holding_groove: 'holding the groove', preparing_drop: 'dropping out',
     preparing_fill: 'playing a fill', trading_phrase: 'trading phrases', recovering: 'steadying the groove', safe_loop_active: 'keeping a safe loop', switching_layer: 'moving' };
-  let jamTimer = 0, jamErrorUntil = 0, jamBusy=false, jamLast=null, jamBeatAt=0;
+  let jamRequest, jamTimer = 0, jamErrorUntil = 0, jamBusy=false, jamLast=null, jamBeatAt=0;
   async function jamSteer(op, value) {
     try { const r = await api('/api/jam', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op, value }) }); if (!r.ok) throw new Error(r.error || 'refused'); }
     catch (e) { $('#jam-state').textContent = `Not sent (${e.message}).`; jamErrorUntil = Date.now() + 6000; }
@@ -897,32 +897,47 @@ import { liveStudio, activeJam, freshBeat } from './live.js';
   function intentText(i) {
     const words = INTENT_WORDS[i.type] || i.type.replace(/_/g, ' ');
     const why = i.why === 'cue' || i.why === 'manual' ? ' (you asked)' : i.why === 'song_form' ? ' (the song moves on)' : '';
-    return i.type === 'switching_layer' ? `Moving to the ${i.section} at bar ${i.at_bar}${why}.` : `EMPI is ${words} from bar ${i.at_bar}${why}.`;
+    return i.type === 'switching_layer' ? `Moving to the ${i.section} at bar ${i.at_bar+1}${why}.` : `EMPI is ${words} from bar ${i.at_bar+1}${why}.`;
   }
   async function jamPoll() {
     if (jamBusy || !$('#jam').open || document.hidden || $('#asks').open) return;
     jamBusy=true;
     clearTimeout(jamTimer);
+    jamRequest=new AbortController();
+    const {signal}=jamRequest;
+    const timeout=setTimeout(()=>jamRequest.abort(),3000);
     try {
-      const j = await api('/api/jam');
-      if (freshBeat(j,jamLast)) jamBeatAt=Date.now();
+      const j = await api('/api/jam',{signal,cache:'no-store'});
+      if (signal.aborted) return;
+      const view=jamStatus(j,jamLast,Date.now()-jamBeatAt);
+      if ('beat_age_ms' in j || 'playing' in j) jamBeatAt=0;
+      else if (freshBeat(j,jamLast)) jamBeatAt=Date.now();
       jamLast=j;
-      const b = Date.now()-jamBeatAt<Math.max(2600,150000/(j.beat?.bpm||90)) ? j.beat : null;
-      if (Date.now() > jamErrorUntil) $('#jam-state').textContent = b ? '' : 'Waiting for a fresh beat.';
+      const b=view.beat;
+      if (Date.now() > jamErrorUntil && $('#jam-state').textContent!==view.label) $('#jam-state').textContent=view.label;
+      const hits=b && j.muted!==true ? j.hits || [] : [];
+      const drums={kick:'Kick',snare:'Snare',hat:'Hat',open_hat:'Open hat'};
+      $('#jam-hits').textContent=hits.slice(-6).map(h=>(h.who==='performer'?'You · ':'')+drums[h.cls]).join('  /  ');
+      if (b && typeof j.auto==='boolean') $('#jam-auto').setAttribute('aria-pressed',String(j.auto));
       const facts = $('#jam-facts'); facts.replaceChildren();
-      if (b) for (const [k, v] of [['Section', b.section || 'none yet'], ['Bar', String(b.bar)], ['Tempo', `${b.bpm} BPM`], ['EMPI', ROLE_WORDS[b.role] || b.role], ['Link', b.link_peers ? `${b.link_peers} other app${b.link_peers > 1 ? 's' : ''}` : 'alone']])
+      if (b) for (const [k, v] of [['Section', b.section || 'none yet'], ['Bar', String(b.bar+1)], ['Beat',String(b.beat+1)], ['Tempo', `${b.bpm} BPM`], ['EMPI', ROLE_WORDS[b.role] || b.role], ['Link', b.link_peers ? `${b.link_peers} other app${b.link_peers > 1 ? 's' : ''}` : 'alone']])
         facts.append(el('div', {}, el('dt', { text: k }), el('dd', { text: v })));
       if (b) { $('#jam-parts').setAttribute('aria-pressed', String(!!b.parts)); for (const x of $('#jam-roles').querySelectorAll('button')) x.setAttribute('aria-pressed', String(x.dataset.role === b.role)); }
       const list = $('#jam-intents'); list.replaceChildren();
-      for (const i of (j.intents || []).slice(-4).reverse()) list.append(el('li', { class: 'change' }, el('div', { class: 'bubble' }, el('p', { text: intentText(i) }))));
+      for (const i of (b && j.intents || []).slice(-4).reverse()) list.append(el('li', { class: 'change' }, el('div', { class: 'bubble' }, el('p', { text: intentText(i) }))));
       $('#jam-start').hidden = true; $('#jam-mic-label').hidden = true; $('#jam-pair').hidden = true;
     } catch (e) {
       jamLast=null;jamBeatAt=0;
+      $('#jam-hits').textContent='';
       $('#jam-facts').replaceChildren(); $('#jam-intents').replaceChildren();
+      if (signal.aborted) {
+        $('#jam-state').textContent='Waiting for a fresh beat.';
+        return;
+      }
       // When idle, offer one tap to start EMPI.
       if (Date.now() < jamErrorUntil) return;
       try {
-        const n = await (await fetch('/api/node')).json();
+        const n = await (await fetch('/api/node',{signal,cache:'no-store'})).json();
         $('#jam-pair').hidden = n.paired !== false;
         if (n.paired === false) { $('#jam-state').textContent = 'Pair EMPI’s machine once, and the Studio can start it and jam with it.'; $('#jam-start').hidden = true; $('#jam-mic-label').hidden = true; return; }
         if (n.error) throw new Error(n.error);
@@ -930,7 +945,7 @@ import { liveStudio, activeJam, freshBeat } from './live.js';
         $('#jam-start').hidden = n.running; $('#jam-mic-label').hidden = n.running;
       } catch (e2) { $('#jam-state').textContent = e2.message; $('#jam-start').hidden = true; $('#jam-mic-label').hidden = true; }
     } finally {
-      jamBusy=false;
+      clearTimeout(timeout); jamBusy=false;
       if ($('#jam').open && !document.hidden && !$('#asks').open) jamTimer=setTimeout(jamPoll,jamLast?.beat?500:2500);
     }
   }
@@ -938,14 +953,18 @@ import { liveStudio, activeJam, freshBeat } from './live.js';
     stop();
     const roles = $('#jam-roles'); roles.replaceChildren();
     for (const [r, label] of Object.entries(ROLE_WORDS)) { const b = el('button', { type: 'button', class: 'pill', text: label, 'aria-pressed': 'false' }); b.dataset.role = r; b.addEventListener('click', () => jamSteer('role', r)); roles.append(b); }
+    jamProject();
+    $('#jam-start').hidden=true; $('#jam-mic-label').hidden=true; $('#jam-pair').hidden=true;
+    $('#more').close(); $('#jam').showModal(); jamPoll();
+  }
+  function jamProject() {
     const secs = $('#jam-sections'); secs.replaceChildren();
     const labels = [...new Set(((S.project && S.project.sections && S.project.sections.sections) || []))];
     for (const l of labels) { const b = el('button', { type: 'button', class: 'pill', text: l }); b.addEventListener('click', () => jamSteer('goto', l)); secs.append(b); }
     // Only a take with live parts can be loaded into the node (takes rendered before live parts have none).
-    const load = $('#jam-load'); load.disabled = true; load.textContent = 'Checking this take';
-    if (!S.project) load.textContent='No project loaded';
-    else fetch(`/api/projects/${S.project.id}/live-parts`, { method: 'GET' }).then((r) => { load.disabled = !r.ok; load.textContent = r.ok ? 'Load this song' : 'This take has no live parts yet'; }).catch(() => { load.textContent = 'Load this song'; load.disabled = false; });
-    $('#more').close(); $('#jam').showModal(); jamPoll();
+    const load = $('#jam-load');
+    load.disabled = !S.project?.has_live_parts;
+    load.textContent = !S.project ? 'No project loaded' : load.disabled ? 'No live parts for this take' : 'Load synth parts';
   }
 
   // ---- wiring ----
@@ -998,14 +1017,21 @@ import { liveStudio, activeJam, freshBeat } from './live.js';
   });
   $('#open-changes').addEventListener('click', () => { $('#more').close(); $('#changes-sheet').showModal(); });
   $('#open-jam').addEventListener('click', openJam);
-  $('#jam').addEventListener('close', () => clearTimeout(jamTimer));
+  function pauseJam() {
+    clearTimeout(jamTimer); jamRequest?.abort();
+    jamLast=null;jamBeatAt=0;
+    $('#jam-facts').replaceChildren(); $('#jam-intents').replaceChildren();
+    $('#jam-hits').textContent=''; $('#jam-state').textContent='Waiting for a fresh beat.';
+  }
+  $('#jam').addEventListener('close', () => { pauseJam(); $('#jam-mic').checked=false; });
   $('#jam-asks').addEventListener('click',()=>$('#open-asks').click());
   $('#asks').addEventListener('close',jamPoll);
-  document.addEventListener('visibilitychange',()=>{if (!document.hidden) jamPoll();});
+  document.addEventListener('visibilitychange',()=>{if (!document.hidden) jamPoll(); else if ($('#jam').open) pauseJam();});
   $('#jam-start').addEventListener('click', async (e) => {
     const b = e.currentTarget; b.disabled = true; $('#jam-state').textContent = 'Starting EMPI. The first time it builds its instruments, which takes a minute.';
     jamErrorUntil = Date.now() + 120000;
-    try { await api('/api/node', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'start', mic: $('#jam-mic').checked }) }); jamErrorUntil = 0; jamPoll(); }
+    const mic=$('#jam-mic').checked; $('#jam-mic').checked=false;
+    try { await api('/api/node', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'start', mic }) }); jamErrorUntil = 0; jamPoll(); }
     catch (err) { jamErrorUntil = Date.now() + 6000; $('#jam-state').textContent = `EMPI did not start (${err.message}).`; }
     finally { b.disabled = false; }
   });
@@ -1135,14 +1161,15 @@ import { liveStudio, activeJam, freshBeat } from './live.js';
       openProject:async(id,bar)=>{await open(id);if(S.project?.id===id && S.map) seek(S.map.secOfBar(bar));},
     });
     const watching=live.start();
-    const jamming=artist?false:activeJam();
     const projects = await loadLibrary();
     const want = listenForLinks();
     if (want || projects[0]) open(want || projects[0].id);
     else { $('#title').textContent = 'No projects yet'; $('#main').setAttribute('aria-busy', 'false'); $('#facts').replaceChildren(el('div', {}, el('dt', { text: 'Next' }), el('dd', { text: 'EMPI’s next render opens here' }))); }
     const joined=await watching;
     if (!artist) {
-      if (!joined && await jamming && !document.querySelector('dialog[open]')) openJam();
+      const available=()=>!joined && !document.hidden && !S.playing && !drafts.size &&
+        !document.querySelector('dialog[open]') && ![...document.querySelectorAll('textarea')].some(t=>t.value.trim());
+      if (available() && await activeJam() && available()) openJam();
       if (!joined && showAsks && !document.querySelector('dialog[open]')) $('#open-asks').click();
       else loadAsks();
     }

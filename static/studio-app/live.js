@@ -120,6 +120,20 @@ export function freshBeat(j,previous) {
   return !!previous?.beat && (b.bar!==previous.beat.bar || b.beat!==previous.beat.beat);
 }
 
+export function jamStatus(j,previous,legacyAge=Infinity) {
+  const measured=Object.hasOwn(j,'playing');
+  const modern=measured || Object.hasOwn(j,'beat_age_ms');
+  const fresh=modern ? Number.isFinite(j.beat_age_ms) && freshBeat(j)
+    : freshBeat(j,previous) || (j.beat && legacyAge<Math.max(2600,150000/j.beat.bpm));
+  if (!fresh) return {join:false,label:'Waiting for a fresh beat.'};
+  const beat=j.beat;
+  if (j.muted===true) return {beat,join:false,label:'Monitor muted'};
+  if (!measured) return {beat,join:true,label:'Clock running'};
+  if (j.muted===null) return {beat,join:false,label:'Waiting for the monitor.'};
+  return j.playing===true ? {beat,join:true,label:'EMPI is playing'}
+    : {beat,join:false,label:'Clock running · instruments resting'};
+}
+
 export async function activeJam() {
   const probe=async()=>{
     const r=await fetch('/api/jam',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(1400)});
@@ -127,9 +141,11 @@ export async function activeJam() {
   };
   try {
     const first=await probe();
-    if (!first?.beat || Number.isFinite(first.beat_age_ms)) return freshBeat(first);
+    if (!first?.beat) return false;
+    if ('playing' in first || 'beat_age_ms' in first) return jamStatus(first).join;
     await new Promise(resolve=>setTimeout(resolve,Math.max(350,Math.min(1650,65000/first.beat.bpm))));
-    return freshBeat(await probe(),first);
+    const second=await probe();
+    return !!second && jamStatus(second,first).join;
   } catch {return false;}
 }
 

@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Monitor,barAt,newest,unpack} from '../static/studio-app/monitor.js';
 import {tempoMap} from '../static/studio-app/player.js';
-import {gainView,cueAt,action,freshBeat,activeJam,groupsFor,facts} from '../static/studio-app/live.js';
+import {gainView,cueAt,action,freshBeat,jamStatus,activeJam,groupsFor,facts} from '../static/studio-app/live.js';
 
 test('track labels follow manual playback and the saved mix even when a later pass was discarded',()=>{
   const a={kick:{gainDb:-2.5}}, b={kick:{gainDb:1.5}};
@@ -69,6 +69,22 @@ test('Stale clocks, idle devices and unchanged legacy beats do not cause an auto
   assert.equal(await activeJam(),true);
   assert.deepEqual(calls,[['/api/jam',undefined]]);
   assert.match(action({phase:'measuring',lane:'bass'}),/bass/);
+});
+
+test('automatic entry requires recent music and a fresh unmuted clock on the new node',async t=>{
+  const beat={bar:0,beat:0,bpm:92};
+  let report={beat,beat_age_ms:120,playing:true,muted:false};
+  t.mock.method(globalThis,'fetch',async()=>Response.json(report));
+  assert.equal(await activeJam(),true);
+  for(const changes of [{playing:false},{muted:true},{muted:null},{beat_age_ms:4600},{beat_age_ms:null},{playing:null}]){
+    report={beat,beat_age_ms:120,playing:true,muted:false,...changes};
+    assert.equal(await activeJam(),false);
+  }
+  assert.equal(jamStatus({...report,beat_age_ms:5000},report,1).beat,undefined);
+  assert.match(jamStatus({...report,playing:false}).label,/resting/);
+  assert.match(jamStatus({...report,muted:true}).label,/muted/);
+  assert.equal(jamStatus({beat},{beat},500).join,true);
+  assert.equal(jamStatus({beat},{beat},5000).join,false);
 });
 
 test('A page carries the actual AAC packet sizes, priming and final sample count',()=>{
