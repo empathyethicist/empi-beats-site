@@ -79,10 +79,25 @@ export async function decodeAAC(data, r) {
   } finally { if (decoder.state !== 'closed') decoder.close(); }
 }
 
-async function read(url, signal, headers) {
-  const response = await fetch(url,{signal, headers,redirect:'error',cache:'no-store'});
-  if (!response.ok || (headers && response.status !== 206)) throw Error('Check connection or reopen EMPI Asks');
-  return response;
+// The network can disappear while reading a body as well as before the
+// headers arrive. Cancel both kinds of stalls and release the listener.
+async function read(url, signal, {headers,format}={}) {
+  if (signal.aborted) throw signal.reason;
+  const ctrl = new AbortController();
+  const cancel = () => ctrl.abort();
+  signal.addEventListener('abort',cancel,{once:true});
+  const timeout = setTimeout(cancel,12000);
+  try {
+    const response = await fetch(url,{signal:ctrl.signal,headers,redirect:'error',cache:'no-store'});
+    if (!response.ok || (headers && response.status !== 206)) {
+      ctrl.abort();
+      throw Error('Check connection or reopen EMPI Asks');
+    }
+    return await (format==='json' ? response.json() : response.arrayBuffer());
+  } finally {
+    clearTimeout(timeout);
+    signal.removeEventListener('abort',cancel);
+  }
 }
 
 export class StudioPlayer {
@@ -148,7 +163,7 @@ export class StudioPlayer {
     // but never let an abandoned seek poison a subsequent play.
     const active = this.indexing.get(name);
     if (active && !active.signal.aborted) return active.promise;
-    const promise = read(url,signal).then(response=>response.json());
+    const promise = read(url,signal,{format:'json'});
     const request = {promise,signal};
     this.indexing.set(name,request);
     try {
@@ -183,15 +198,15 @@ export class StudioPlayer {
     if (this.profile === 'aac' && r) {
       try {
         const path = name === 'master' ? 'master.m4a' : 'lanes/'+name+'.m4a';
-        const response = await read('/media/'+this.p.id+'/'+path,signal,{ Range:'bytes='+r.from+'-'+(r.from+r.bytes-1) });
-        return await decodeAAC(await response.arrayBuffer(),r);
+        const data = await read('/media/'+this.p.id+'/'+path,signal,{headers:{Range:'bytes='+r.from+'-'+(r.from+r.bytes-1)}});
+        return await decodeAAC(data,r);
       } catch (e) {
         if (signal.aborted) throw e;
         this.profile = 'flac';
       }
     }
-    const response = await read(url+'/'+page+'.flac',signal);
-    const buffer = await this.ctx.decodeAudioData(await response.arrayBuffer());
+    const data = await read(url+'/'+page+'.flac',signal);
+    const buffer = await this.ctx.decodeAudioData(data);
     return { left:buffer.getChannelData(0).slice(0,PAGE),
       right:buffer.getChannelData(Math.min(1,buffer.numberOfChannels-1)).slice(0,PAGE) };
   }
@@ -226,9 +241,21 @@ export class StudioPlayer {
     const token = this.request = {};
     this.wanted = names;
     this.status(true);
-    this.opening ||= this.start();
-    const awake = this.ctx.resume();
-    const [seconds] = await Promise.all([this.length(duration,this.abort.signal),awake,this.opening]);
+    // Pause may have cancelled the very first index before it was cached.
+    // Give this attempt its own signal before loading the duration.
+    if (this.abort.signal.aborted) this.abort = new AbortController();
+    this.opening ||= this.start().catch(error=>{
+      this.releaseAudio();
+      throw error;
+    });
+    const awake = this.ctx?.resume();
+    let seconds;
+    try {
+      [seconds] = await Promise.all([this.length(duration,this.abort.signal),awake,this.opening]);
+    } catch (error) {
+      if (this.request!==token || this.disposed) return;
+      throw error;
+    }
     if (this.request !== token || this.disposed) return;
     this.duration=seconds;
     if (seconds!==duration) this.onDuration?.(seconds);
@@ -257,11 +284,15 @@ export class StudioPlayer {
   dispose() {
     this.disposed = true;
     this.pause();
+    this.releaseAudio();
+  }
+  releaseAudio() {
     this.engine?.node.disconnect();
     if (this.audio) {
       this.audio.onwaiting = this.audio.onplaying = this.audio.onended = null;
       this.audio.removeAttribute('src'); this.audio.load();
     }
     this.ctx?.close().catch(()=>{});
+    this.engine = this.ctx = this.audio = this.opening = null;
   }
 }

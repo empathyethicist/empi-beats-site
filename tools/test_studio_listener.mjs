@@ -182,3 +182,72 @@ test('switching parts while opening does not lose the end of the master or the f
   assert.deepEqual(messages[0].lanes,[1]);
   assert.equal(messages[1],130);
 });
+
+function engineReady(p,events) {
+  p.ctx={resume:async()=>{}};
+  p.engine={
+    node:{port:{postMessage:x=>events.push(x)}},
+    seek:at=>events.push(at),pause(){},play:async()=>{},mix(){},clearLoop(){},
+  };
+}
+
+test('pause and replay before the first master index arrives gets a fresh request',async t=>{
+  const p=new StudioPlayer({id:'test',lanes:[]},()=>{},()=>{});
+  const messages=[],signals=[];
+  p.start=async()=>engineReady(p,messages);
+  t.mock.method(globalThis,'fetch',(_url,{signal})=>{
+    signals.push(signal);
+    signal.throwIfAborted();
+    if (signals.length===1) return new Promise((_,reject)=>{
+      signal.addEventListener('abort',()=>reject(signal.reason));
+    });
+    return Promise.resolve(Response.json({rate:44100,page:131072,frames:6297524}));
+  });
+  const first=p.play(1,['master'],140);
+  p.pause();
+  await Promise.all([first,p.play(35,['master'],140)]);
+  assert.equal(signals.length,2);
+  assert.equal(signals[0].aborted,true);
+  assert.equal(p.waiting,false);
+  assert.equal(p.playing,true);
+  assert.equal(p.duration,6297524/44100);
+  assert.deepEqual(messages.map(x=>x.op||x),['listen',35]);
+});
+
+test('a failed worklet load closes its audio context and does not poison the next tap',async()=>{
+  const p=new StudioPlayer({id:'test',lanes:[]},()=>{},()=>{});
+  const events=[];
+  p.tables.set('master',{rate:44100,frames:441000});
+  let attempts=0;
+  p.start=async()=>{
+    if (++attempts===1) {
+      p.ctx={resume:async()=>{},close:async()=>events.push('closed')};
+      throw Error('offline');
+    }
+    engineReady(p,events);
+  };
+  await assert.rejects(p.play(0,['master'],9),/offline/);
+  p.pause();
+  await p.play(5,['master'],9);
+  assert.equal(attempts,2);
+  assert.deepEqual(events.map(e=>e.op||e),['closed','listen',5]);
+  assert.equal(p.waiting,false);
+  assert.equal(p.playing,true);
+});
+
+test('a stalled response body times out without cancelling the whole performance',async t=>{
+  const p=new StudioPlayer({id:'test',lanes:[]},()=>{},()=>{});
+  let expire,cleared=0;
+  t.mock.method(globalThis,'setTimeout',(fn,delay)=>{assert.equal(delay,12000);expire=fn;return 12;});
+  t.mock.method(globalThis,'clearTimeout',id=>{assert.equal(id,12);cleared++;});
+  t.mock.method(globalThis,'fetch',async(_url,{signal})=>({
+    ok:true,json:()=>new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason))),
+  }));
+  const index=p.indexFor('master','/index',p.abort.signal);
+  await Promise.resolve();
+  expire();
+  await assert.rejects(index,{name:'AbortError'});
+  assert.equal(cleared,1);
+  assert.equal(p.indexing.size,0);
+  assert.equal(p.abort.signal.aborted,false);
+});
