@@ -1,0 +1,242 @@
+[
+  {
+    "id": "brain",
+    "label": "AI brain",
+    "name": "Choosing what to play",
+    "anchor": [
+      -3.5,
+      22,
+      8.6
+    ],
+    "inside": [
+      -3.3,
+      16.6,
+      6.3
+    ],
+    "aim": [
+      -0.23,
+      0.13
+    ],
+    "summary": "EMPI chooses a musical direction. It can try a new idea, return to a part that still needs work, or take a break.",
+    "example": "The hook needs more weight. What if the bass waits until bar nine?",
+    "systems": [
+      [
+        1,
+        "Autonomous Creative Nervous System",
+        "Coordinates timing and passes measured signals between systems. The continuous scheduler has a separate on switch. Studio sessions can run while it is off."
+      ],
+      [
+        3,
+        "Motivation System",
+        "Estimates where practice is likely to teach EMPI something. Repeating an identical take or making random changes gives little evidence of progress."
+      ]
+    ]
+  },
+  {
+    "id": "ears",
+    "label": "Ears",
+    "name": "Hearing the parts",
+    "anchor": [
+      14.55,
+      14,
+      1
+    ],
+    "inside": [
+      14.55,
+      14,
+      1
+    ],
+    "aim": [
+      -0.65,
+      0.09
+    ],
+    "summary": "EMPI listens to individual instruments and to the whole mix. A part can sound clear on its own and disappear when another part plays.",
+    "example": "When the chords and lead overlapped, the lead was hard to hear for about 45% of its playing time.",
+    "systems": [
+      [
+        5,
+        "Auditory System",
+        "Compares timing, pitch, loudness and frequency content across tracks. A recording and its separate parts answer different listening questions."
+      ],
+      [
+        8,
+        "Producer Evaluation System",
+        "Checks the craft of a take and compares it with musical references. Audiobox and CLAP supply measurements. A score can point to a problem while the final listening judgment stays with Dylan."
+      ]
+    ]
+  },
+  {
+    "id": "memory",
+    "label": "Memory",
+    "name": "Keeping a musical memory",
+    "anchor": [
+      -3,
+      14,
+      -10.4
+    ],
+    "inside": [
+      -8.6,
+      11,
+      6
+    ],
+    "aim": [
+      2.68,
+      0.12
+    ],
+    "summary": "EMPI keeps track of what it played, what it learned and which decisions produced the sound. That makes it possible to revisit a take and change one thing.",
+    "example": "The score stayed the same when we turned on live preview. The finished audio matched the earlier master byte for byte.",
+    "systems": [
+      [
+        4,
+        "Musical Memory System",
+        "Separates what happened in a session, how to perform a skill, musical knowledge and the recurring choices that shape EMPI’s sound."
+      ],
+      [
+        12,
+        "Knowledge & Craft System",
+        "Organizes musical vocabulary, harmony, patterns and mixing techniques. EMPI can draw rhythm and harmony from different traditions."
+      ],
+      [
+        13,
+        "Persistence Substrate",
+        "Keeps the records behind a performance, including versions, settings and fingerprints of the files. Those fingerprints let us check a replay exactly."
+      ]
+    ],
+    "insideAim": [
+      0.3,
+      0.1
+    ]
+  },
+  {
+    "id": "heart",
+    "label": "Heart",
+    "name": "Learning what sounds right",
+    "anchor": [
+      3.8,
+      -6.7,
+      10
+    ],
+    "inside": [
+      2.4,
+      -7.3,
+      7.2
+    ],
+    "aim": [
+      -0.13,
+      -0.06
+    ],
+    "summary": "A measurement can tell EMPI that a mix changed. Dylan’s ear tells EMPI whether that change made the music better.",
+    "example": "A note can belong to the bass at bar ten of a particular take. Later, two versions of that moment can be compared blind.",
+    "systems": [
+      [
+        11,
+        "Identity System",
+        "Keeps the musical identity, commitments and preferences EMPI brings into a session. The heart represents that identity and the listening relationship."
+      ],
+      [
+        15,
+        "Valence Grounding System · Beatstone",
+        "Keeps the Founder’s own words and connects them to a part, a musical property and a listening decision. Disagreement with a meter is useful evidence."
+      ]
+    ]
+  },
+  {
+    "id": "hands",
+    "label": "Hands",
+    "name": "Shaping the groove",
+    "anchor": [
+      -18.1,
+      -19.5,
+      3
+    ],
+    "inside": [
+      -18.1,
+      -19.5,
+      3
+    ],
+    "aim": [
+      0.34,
+      -0.04
+    ],
+    "summary": "EMPI places notes and hits, shapes their timing and decides where the arrangement needs space. A small move can change the feel of a whole phrase.",
+    "example": "In a rehearsal test, shifting the lead by eight milliseconds changed 65 bars. The drums stayed in place.",
+    "systems": [
+      [
+        7,
+        "Beat Craft System",
+        "Builds parts, arranges sections and adjusts timing, tone and balance. The same musical decisions can be checked in the score and the recorded tracks."
+      ],
+      [
+        9,
+        "Practice Dojo System",
+        "Isolates a skill in a short exercise. Repeated comparisons can expose a plateau and show whether a technique is ready to use in a full piece."
+      ]
+    ]
+  },
+  {
+    "id": "voice",
+    "label": "Voice",
+    "name": "Turning a score into sound",
+    "anchor": [
+      0,
+      7.1,
+      9.8
+    ],
+    "inside": [
+      0.5,
+      9.34,
+      7.23
+    ],
+    "aim": [
+      0.14,
+      0.04
+    ],
+    "summary": "The Pattern Engine checks EMPI’s score. SuperCollider plays it into separate tracks. Studio lets people see and hear the work as those tracks come together.",
+    "example": "Seven stereo parts shared the same clock. The first sound reached a test browser while the rest of the score was still rendering.",
+    "systems": [
+      [
+        6,
+        "Creative Production System",
+        "Renders the parts, mixes them, masters the result and preserves editable sources. Short listening copies keep the full recording off the phone until someone requests it."
+      ],
+      [
+        14,
+        "Notification System",
+        "Decides when to ask the Founder to listen. A new musical comparison can carry a direct link into Studio. Practice and routine checks stay quiet."
+      ]
+    ]
+  },
+  {
+    "id": "power",
+    "label": "Power",
+    "name": "Pacing the work",
+    "anchor": [
+      9,
+      -15.7,
+      7.8
+    ],
+    "inside": [
+      8.9,
+      -12,
+      5.6
+    ],
+    "aim": [
+      -0.46,
+      -0.12
+    ],
+    "summary": "EMPI has a budget for practice. It can spend more time on a promising change or stop when another pass is unlikely to help.",
+    "example": "A render, another mix and a listening check take different amounts of work. EMPI keeps the effort bounded.",
+    "systems": [
+      [
+        2,
+        "Creative Energy System",
+        "Accounts for time and computing work. It limits how much work can be attempted without making the music depend on a language model."
+      ],
+      [
+        10,
+        "Somatic-Affective System",
+        "Combines changing internal signals to guide pacing and stability. These are computed measurements. They make no claim about subjective experience."
+      ]
+    ]
+  }
+]

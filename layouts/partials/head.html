@@ -24,6 +24,17 @@
 {{ with .Params.image }}<meta name="twitter:image" content="{{ . | absURL }}">{{ else }}<meta name="twitter:image" content="{{ "/img/empi-beats-social.png" | absURL }}">{{ end }}
 
 <link rel="stylesheet" href="/css/style.css">
+{{ if or (eq .Section "how-it-works") (eq .Section "about") }}
+<style>
+.nav-inner{max-width:1140px;gap:24px}.nav-brand{white-space:nowrap}
+@media(min-width:641px) and (max-width:920px){
+.nav-toggle{display:block}
+.nav-links{display:none;position:absolute;inset:3.5rem 0 auto;background:var(--surface);flex-direction:column;padding:1rem 1.5rem;gap:.75rem;border-bottom:1px solid var(--border)}
+.nav-inner.open .nav-links{display:flex}
+}
+.nav-toggle{min-width:44px;min-height:44px}
+</style>
+{{ end }}
 {{ if .Params.hasRadar }}<script src="/js/radar-chart.js" defer></script>{{ end }}
 {{ if .Params.hasSwimlane }}<script src="/js/swimlane.js" defer></script>{{ end }}
 <link rel="alternate" type="application/rss+xml" title="{{ .Site.Title }}" href="/index.xml">

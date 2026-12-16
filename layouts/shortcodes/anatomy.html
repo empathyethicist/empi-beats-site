@@ -1,0 +1,56 @@
+{{- $css := resources.Get "anatomy/body.css" | minify -}}
+{{- $logic := resources.Get "anatomy/scene.js" | js.Build (dict "format" "esm" "target" "es2020" "minify" true) -}}
+<style>{{ $css.Content | safeCSS }}</style>
+<section class="anatomy" id="anatomy" aria-label="Interactive anatomy of EMPI">
+  <div class="anatomy-stage">
+    <div class="anatomy-view">
+      <div class="shell-pick" role="group" aria-label="Robot view">
+        <button type="button" aria-pressed="true" id="outside">Outside</button>
+        <button type="button" aria-pressed="false" id="inside">Inside</button>
+      </div>
+      <button type="button" id="orient" aria-label="Reset view" title="Reset view">
+        <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 5v6h6M5.4 10.3a8 8 0 1 1 .1 4.6"/></svg>
+      </button>
+    </div>
+    <div id="orbit">
+      <div class="shadow-ring" aria-hidden="true"></div>
+      <img id="static-empi" src="/img/empi-neutral.png" alt="EMPI’s copper casing, square eyes and split circuit heart" width="64" height="64">
+      <canvas id="body-map" tabindex="0" aria-label="Turn EMPI with the arrow keys or drag. Use plus and minus to zoom. Tap a body part or use its label." aria-describedby="orbit-help" width="500" height="500"></canvas>
+      <svg id="anatomy-lines" aria-hidden="true" width="100%" height="100%">
+        {{- range $i, $part := site.Data.empi_anatomy -}}
+        <g><path fill="none" stroke-width="1.1"/><circle r="3.2" stroke-width="1.5"/></g>
+        {{- end -}}
+      </svg>
+      {{- range $i, $part := site.Data.empi_anatomy -}}
+        <button type="button" class="body-part" aria-pressed="{{ if eq $i 0 }}true{{else}}false{{end}}" data-part="{{ $i }}" aria-controls="anatomy-notes">{{ $part.label }}</button>
+      {{- end -}}
+    </div>
+    <div class="anatomy-rail">
+      <button type="button" id="spin-left" aria-label="Rotate left"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 4l-6 6 6 6M2 10h16"/></svg></button>
+      <span id="orbit-help">Drag to turn · Tap a part</span>
+      <button type="button" id="spin-right" aria-label="Rotate right"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 4l6 6-6 6M18 10H2"/></svg></button>
+    </div>
+  </div>
+  <div id="anatomy-notes">
+    <div class="anatomy-pager">
+      <span id="selected-part">AI brain</span>
+      <span id="part-count">1 / 7</span>
+      <button type="button" id="previous-part" aria-label="Previous part">‹</button>
+      <button type="button" id="next-part" aria-label="Next part">›</button>
+    </div>
+    <div aria-live="polite" aria-atomic="true">
+      <h3 id="organ-heading">{{ (index site.Data.empi_anatomy 0).name }}</h3>
+      <p id="organ-text">{{ (index site.Data.empi_anatomy 0).summary }}</p>
+    </div>
+    <blockquote id="organ-example">{{ (index site.Data.empi_anatomy 0).example }}</blockquote>
+    <details id="systems" open>
+      <summary id="systems-title">Engineering</summary>
+      <div id="organ-systems"></div>
+    </details>
+    <a href="#rehearsal">Explore the rehearsal <span aria-hidden="true">↓</span></a>
+  </div>
+  <small class="anatomy-caption">The robot is a visual guide to EMPI’s 15 software systems. Select Inside to see how they fit together.</small>
+</section>
+<noscript>{{ range site.Data.empi_anatomy }}<details class="engineering"><summary>{{ .label }}</summary><p>{{ .summary }}</p>{{ range .systems }}<p><strong>{{ index . 1 }}</strong> {{ index . 2 }}</p>{{ end }}</details>{{ end }}</noscript>
+<script type="application/json" id="anatomy-parts">{{ site.Data.empi_anatomy | jsonify | safeJS }}</script>
+<script type="module">{{ $logic.Content | safeJS }}</script>

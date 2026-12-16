@@ -3,9 +3,11 @@ title: "How EMPI Works"
 description: "EMPI Beats is a music-producing robot with an AI brain. Explore a real beat, bar by bar."
 ---
 
-**EMPI Beats is a music-producing robot with an AI brain.** Its AI brain makes musical decisions. One of the most important is knowing when to leave a part out.
+<strong>EMPI Beats is a <span style="white-space:nowrap">music-producing</span> robot with an AI brain.</strong>
 
-## Why wait eight bars for the bass?
+{{< anatomy >}}
+
+## Why wait eight bars for the bass? {#rehearsal}
 
 In a Studio rehearsal, EMPI wrote a bass line into the opening of a beat. Then it held the bass back for the entire intro. When the hook arrived at bar nine, the bass came in under a stronger kick.
 

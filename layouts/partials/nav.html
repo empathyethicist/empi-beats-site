@@ -4,8 +4,8 @@
       <img src="/img/empi-beats-symbol.svg" alt="" class="nav-icon brand-symbol" width="28" height="28">
       EMPI Beats
     </a>
-    <button class="nav-toggle" aria-label="Toggle menu" onclick="this.parentElement.classList.toggle('open')">&#9776;</button>
-    <ul class="nav-links">
+    <button class="nav-toggle" aria-label="Toggle menu" aria-expanded="false" aria-controls="site-links" onclick="this.setAttribute('aria-expanded',this.parentElement.classList.toggle('open'))">&#9776;</button>
+    <ul class="nav-links" id="site-links">
       {{ range .Site.Menus.main }}
       {{ if not (and $.IsHome (eq .URL "https://studio.empibeats.com/")) }}
       <li><a href="{{ .URL }}"{{ if $.IsMenuCurrent "main" . }} class="active"{{ end }}>{{ .Name }}</a></li>

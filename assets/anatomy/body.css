@@ -1,0 +1,64 @@
+/* The archive's own dark blue, copper and sea glass. */
+body:has(.anatomy) main.container{max-width:1140px}
+body:has(.anatomy) main.container>.section>h1,body:has(.anatomy) .content>p:first-child{text-align:center}
+body:has(.anatomy) main.container>.section>h1{font-size:clamp(1.65rem,4vw,2.5rem);line-height:1.2;margin-bottom:.45rem;letter-spacing:-.035em}
+body:has(.anatomy) .content>p:first-child strong{font-weight:400;color:#c7e0ec}
+body:has(.anatomy) main .content>:not(.anatomy){max-width:760px;margin-left:auto;margin-right:auto}
+body:has(.anatomy) .content>h2{scroll-margin-top:6rem}
+.anatomy{display:grid;grid-template-columns:minmax(0,1.42fr) minmax(300px,1fr);column-gap:clamp(1.2rem,3vw,2.3rem);align-items:start;margin:1.7rem 0 2.6rem}
+.anatomy-stage{position:relative;min-width:0;border-radius:24px;background:
+radial-gradient(ellipse at 50% 43%,#23455670 0,#14273873 42%,transparent 72%),
+linear-gradient(90deg,#5dbcc60b 1px,transparent 1px) 50% 50% / 27px 27px,
+linear-gradient(#5dbcc60b 1px,transparent 1px) 50% 50% / 27px 27px,
+linear-gradient(#0e2233,#09121e);box-shadow:0 20px 70px -30px #030711,inset 0 0 0 1px #335367;overflow:hidden}
+.anatomy-stage::before{content:"";position:absolute;border:1px solid #73caca22;top:50%;left:50%;width:83%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;box-shadow:0 0 0 10px #73caca05,0 0 0 11px #73caca11}
+#orbit{height:clamp(340px,45vw,523px);position:relative;isolation:isolate}
+#body-map,#anatomy-lines{display:block;position:absolute;inset:0;width:100%;height:100%}
+#body-map{touch-action:pan-y pinch-zoom;cursor:grab;outline-offset:-4px}
+#body-map:active{cursor:grabbing}
+#static-empi{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:auto;height:80%;image-rendering:pixelated}
+#anatomy-lines{pointer-events:none;overflow:visible;stroke:#a4d5ddbc;fill:#0d2835;filter:drop-shadow(0 1px 2px #07111d)}
+#anatomy-lines .picked{stroke:#ffd899;fill:#ffba5b}
+#anatomy-lines .picked path{stroke-width:1.75px}
+.shadow-ring{position:absolute;bottom:1.5%;left:15%;width:70%;height:12%;border-radius:50%;border:1px solid #66c6cf55;background:radial-gradient(ellipse,#030910 10%,#03101c99 43%,#20374440 67%);box-shadow:0 0 25px #83d7de12,inset 0 0 0 5px #67cfda09}
+.anatomy-view,.anatomy-rail,.anatomy-pager,.shell-pick{display:flex;align-items:center;gap:6px}
+.anatomy-view,.anatomy-rail{position:relative;justify-content:space-between;padding:14px 17px 0}
+.anatomy-rail{padding:0 17px 14px}
+.anatomy-rail span{font-size:.85rem;color:#a3ccd5;text-align:center}
+.anatomy button{appearance:none;border:1px solid #355369;border-radius:99px;min-height:40px;min-width:40px;cursor:pointer;font:inherit;font-size:.88rem;line-height:1.16;font-weight:600;color:#d8eff5;background:#102133;display:grid;place-items:center;transition:background-color .14s,border-color .14s}
+.anatomy button:hover{border-color:var(--muted);background:#1b3a50}
+.anatomy :focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.shell-pick{gap:0;border:1px solid #34546b;background:#091320;border-radius:25px;padding:3px}
+.shell-pick button{border:0;min-height:34px;padding:0 16px;font-size:.86rem;background:transparent}
+.shell-pick button[aria-pressed=true]{color:#081920;background:#8ed4d7}
+.anatomy .body-part{position:absolute;padding:0 11px;min-height:36px;border-radius:10px;font-size:clamp(.72rem,1.15vw,.9rem);background:#0b1726ed;transform:translateY(-50%);border-color:#476678;white-space:nowrap;box-shadow:0 3px 16px #020c15a1}
+.anatomy .body-part[aria-pressed=true]{color:#221708;background:var(--link);border-color:#ffe0a4;box-shadow:0 0 22px #efad452b}
+#anatomy:not([data-ready]) :is(.anatomy-view,.body-part,.anatomy-rail,.anatomy-pager,#systems,.anatomy-caption){visibility:hidden}
+#anatomy[data-ready] #static-empi{display:none}
+#anatomy-notes{min-width:0;padding:.5rem 0}
+#selected-part{margin-right:auto;font-weight:700;font-size:.92rem;letter-spacing:.09em;text-transform:uppercase;color:var(--link)}
+#part-count{font-size:.83rem;letter-spacing:.05em;color:var(--muted);margin-right:6px;font-variant-numeric:tabular-nums}
+.anatomy-pager button{font-size:1.5rem;font-weight:400;line-height:1;padding:0 0 4px}
+.content #organ-heading{font:inherit;font-size:clamp(1.35rem,2.25vw,1.94rem);letter-spacing:-.022em;line-height:1.18;color:var(--text);margin:1rem 0 .62rem;font-weight:700}
+#organ-text{font-size:1.02rem;color:#deedf3;line-height:1.55}
+#organ-example{font-size:.97rem;line-height:1.5;color:#ffe1ac;background:#d8833512;border-radius:0 13px 13px 0}
+#systems{border-top:1px solid var(--border);border-bottom:1px solid var(--border);padding:.2rem 0;margin:1.15rem 0 .9rem}
+#systems-title{cursor:pointer;padding:.5rem 0;color:var(--muted);font-size:.94rem;font-weight:600}
+#organ-systems h4{font-size:.91rem;font-weight:600;line-height:1.4;margin:.3rem 0 .24rem;color:var(--text)}
+#organ-systems p{font-size:.895rem;line-height:1.46;margin-bottom:.9rem;color:#c7dce9}
+.anatomy-caption{grid-column:1/-1;text-align:center;line-height:1.42;color:#9fbfce;margin-top:1rem;font-size:.84rem}
+@media(max-width:830px){
+  .anatomy{grid-template-columns:1fr;max-width:610px;margin:1rem auto 1.6rem}
+  .anatomy-stage{border-radius:18px}
+  #orbit{height:clamp(292px,min(96vw,51svh),485px)}
+  .anatomy-view{padding:9px 11px 0}
+  .anatomy-rail{padding:0 11px 9px}
+  .anatomy .body-part{min-height:39px;font-size:clamp(.7rem,2.85vw,.9rem);padding:0 clamp(6px,1.65vw,10px)}
+  .anatomy-rail span{font-size:.78rem}
+  #anatomy-notes{padding:.95rem .19rem 0}
+  .content #organ-heading{margin:.52rem 0}
+  body:has(.anatomy) main.container>.section{padding-top:1.2rem}
+  body:has(.anatomy) .content>p:first-child{font-size:.96rem;line-height:1.45;text-wrap:balance}
+}
+@media(max-width:360px){.anatomy .body-part{min-width:35px;padding-inline:5px;font-size:.665rem}}
+@media(prefers-reduced-motion:reduce){.anatomy button{transition:none}}
