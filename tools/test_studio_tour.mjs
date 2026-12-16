@@ -286,3 +286,77 @@ test('one fresh request restores an interrupted tour, a second failure waits for
   players[2].dispatchEvent(new Event('pause'));
   assert.equal(row.button['aria-pressed'],'false');
 });
+
+test('a phone interruption stops the watchdog and resumes only the interrupted side',async t=>{
+  const {card,players}=fixture(t);
+  t.mock.timers.enable({apis:['setTimeout']});
+  const ctl=tour(card,String,false,0,250);
+  t.after(()=>ctl.stop());
+  for(const a of players){ a.duration=180; a.dispatchEvent(new Event('loadedmetadata')); }
+  await turn();
+  const [a,b]=players;
+  a.currentTime=55.6;
+  a.pause();a.onpause?.();
+  assert.match(card._now.textContent,/Paused/);
+  t.mock.timers.tick(20000);
+  assert.equal(players.length,2);
+  assert.ok(a.paused&&b.paused);
+  ctl.jump(0);
+  await turn();
+  assert.equal(a.currentTime,55.6);
+  assert.ok(!a.paused);
+  ctl.jump(1);
+  a.onpause?.();
+  await turn();
+  assert.equal(b.currentTime,54);
+  assert.match(card._now.textContent,/Playing 2/);
+  b.currentTime=56.2;
+  b.pause();b.onpause?.();
+  ctl.jump(0);
+  assert.equal(a.currentTime,54);
+  assert.ok(b.paused);
+  ctl.stop();
+  assert.equal(a.onpause,null);
+});
+
+test('a stalled sampler that keeps sending the same time gets one retry and stops',t=>{
+  const {players,row,ready}=sampler(t);
+  t.mock.timers.enable({apis:['setTimeout']});
+  const ctl=samplerPreview(500);
+  t.after(ctl.stop);
+  ctl.select(row);
+  ready(players[0]);
+  const a=players[0];
+  a.currentTime=2.31;
+  a.dispatchEvent(new Event('timeupdate'));
+  for(let i=0;i<6;i++){
+    t.mock.timers.tick(100);
+    a.dispatchEvent(new Event('timeupdate'));
+  }
+  assert.equal(players.length,2);
+  ready(players[1]);
+  assert.equal(players[1].currentTime,2.31);
+  t.mock.timers.tick(600);
+  assert.match(row.message.textContent,/retry/);
+  t.mock.timers.tick(20000);
+  assert.equal(players.length,2);
+});
+
+test('repeated transfer failure at the same second waits for a person after one retry',async t=>{
+  const {card,players}=fixture(t);
+  t.mock.timers.enable({apis:['setTimeout']});
+  const ctl=tour(card,String,false,0,250);
+  t.after(()=>ctl.stop());
+  for(const n of [0,2]){
+    for(const a of players.slice(n)){ a.duration=180; a.dispatchEvent(new Event('loadedmetadata')); }
+    await turn();
+    const a=players[n];
+    a.currentTime=56;
+    a.ontimeupdate();
+    t.mock.timers.tick(250);
+    t.mock.timers.tick(400);
+  }
+  assert.equal(players.length,4);
+  assert.match(card._now.textContent,/retry/);
+  assert.ok(players.every(p=>p.reset));
+});

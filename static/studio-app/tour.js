@@ -28,7 +28,7 @@ export function tour(card, clock, canCut, initial = 0, timeout = 14000) {
     clearTimeout(timer);
     request.abort();
     for (const audio of players) {
-      audio.onended = audio.ontimeupdate = audio.onerror = audio.onwaiting = audio.onplaying = null;
+      audio.onpause = audio.onended = audio.ontimeupdate = audio.onerror = audio.onwaiting = audio.onplaying = null;
       audio.pause();
       if (audio.src?.startsWith('blob:')) URL.revokeObjectURL(audio.src);
       audio.removeAttribute('src');
@@ -39,8 +39,13 @@ export function tour(card, clock, canCut, initial = 0, timeout = 14000) {
   }
   function failed() {
     if (closed || request.signal.aborted) return;
+    const wasPaused = paused;
     clear();
-    if (cut || (!players.length && sides.length > 1)) direct = true;
+    if (sides.length > 1) direct = true;
+    if (wasPaused) {
+      mark('Paused. Tap to resume.');
+      return;
+    }
     if (attempts++ === 0) {
       mark('Reconnecting…');
       timer = setTimeout(() => load(position),400);
@@ -52,6 +57,13 @@ export function tour(card, clock, canCut, initial = 0, timeout = 14000) {
   function watch() {
     clearTimeout(timer);
     timer = setTimeout(failed,timeout);
+  }
+  function interrupt() {
+    if (closed || !ready || paused) return;
+    sequence++;
+    clearTimeout(timer);
+    paused = true;
+    mark('Paused. Tap to resume.');
   }
   function play(i, resume = false) {
     if (closed) return;
@@ -69,6 +81,7 @@ export function tour(card, clock, canCut, initial = 0, timeout = 14000) {
       if (ticket === sequence) mark(players.length > 1 ? 'Playing '+(i+1) : 'Playing',i);
     }).catch((error) => {
       if (ticket !== sequence) return;
+      if (error?.name === 'AbortError' && audio.paused && !audio.error) return interrupt();
       if (error?.name !== 'NotAllowedError') return failed();
       clearTimeout(timer);
       mark('Tap to play');
@@ -79,12 +92,26 @@ export function tour(card, clock, canCut, initial = 0, timeout = 14000) {
     audio.preload = 'metadata';
     const current = () => ready && !closed && !paused && index === i && audio === players[i];
     const next = () => {
-      if (current()) play((i+1)%players.length);
+      // Only a full pass earns another automatic retry. Stalling at the
+      // same second repeatedly must not loop forever.
+      if (current()) {
+        attempts = 0;
+        play((i+1)%players.length);
+      }
+    };
+    // A call or native media button can pause the phone without a pad tap.
+    // An earlier side also fires pause asynchronously when we switch.
+    audio.onpause = () => {
+      if (current() && audio.paused && !audio.ended && !audio.error) interrupt();
     };
     audio.onended = next;
     audio.onerror = () => { if (audio === players[i]) failed(); };
     audio.onwaiting = () => { if (current()) mark('Buffering…'); };
     audio.onplaying = () => {
+      if (ready && paused && index === i && audio === players[i] && !audio.paused) {
+        paused = false;
+        watch();
+      }
       if (current()) mark(players.length > 1 ? 'Playing '+(i+1) : 'Playing',i);
     };
     audio.ontimeupdate = () => {
@@ -93,7 +120,6 @@ export function tour(card, clock, canCut, initial = 0, timeout = 14000) {
       if (audio.currentTime > lastTime) {
         watch();
         lastTime = audio.currentTime;
-        if (elapsed >= Math.min(1,span*.5)) attempts = 0;
       }
       if (dragging) return;
       show(Math.min(duration,position+Math.max(0,elapsed)));
@@ -169,6 +195,7 @@ export function tour(card, clock, canCut, initial = 0, timeout = 14000) {
         seek.oninput = () => { dragging = true; show(Number(seek.value)); };
         seek.onchange = () => {
           dragging = false;
+          attempts = 0;
           const value = Number(seek.value);
           if (cut) load(value);
           else { locate(players.map(a=>a.duration),value); play(index); }
@@ -185,6 +212,7 @@ export function tour(card, clock, canCut, initial = 0, timeout = 14000) {
     card,
     jump(i) {
       if (closed || !sides[i]) return;
+      const resume = paused && index === i;
       index = i;
       if (!ready) {
         if (request.signal.aborted) { attempts = 0; load(position); }
@@ -192,12 +220,12 @@ export function tour(card, clock, canCut, initial = 0, timeout = 14000) {
         return;
       }
       if (players.length === 1 && !players[0].paused) {
-        sequence++;
-        clearTimeout(timer);
+        interrupt();
         players[0].pause();
-        paused = true;
-        mark('Paused. Tap to resume.');
-      } else play(i,paused);
+      } else {
+        attempts = 0;
+        play(i,resume);
+      }
     },
     stop() {
       closed = true;
@@ -258,14 +286,18 @@ export function samplerPreview(timeout=12000) {
       status(row,denied?'Tap to play.':'Couldn’t load the audio. Tap to retry.');
       current={...entry,paused:true,failed:true,pending:position};
     }
-    function waiting() {
+    // Buffer notifications alone are not progress on a weak connection.
+    function progress() {
       if (!active()) return;
       clearTimeout(timer);
       timer=setTimeout(failure,timeout);
     }
     function draw() {
       if (!active() || audio.paused || entry.pending!==null || audio.seeking) return;
-      clearTimeout(timer);
+      if (audio.currentTime!==entry.lastTime) {
+        entry.lastTime=audio.currentTime;
+        progress();
+      }
       // currentTime can round a seek just below the requested sample.
       const at=audio.currentTime+1/44100;
       const i=row.segments?.findIndex(g=>at>=g.start && at<g.end) ?? -1;
@@ -291,7 +323,7 @@ export function samplerPreview(timeout=12000) {
         if (audio.readyState && at===0) audio.currentTime=0;
       }
       status(row,retry?'Reconnecting…':'Loading…',entry.index,true);
-      waiting();
+      progress();
       seek();
       audio.play().catch(e=>{if(ticket===entry.play) failure(e);});
     };
@@ -299,7 +331,6 @@ export function samplerPreview(timeout=12000) {
     audio.addEventListener('timeupdate',draw);
     audio.addEventListener('playing',draw);
     audio.addEventListener('seeked',draw);
-    audio.addEventListener('waiting',waiting);
     audio.addEventListener('pause',()=>{
       if (active() && audio.paused && !audio.ended && entry.started) pause();
     });
