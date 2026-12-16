@@ -1,4 +1,5 @@
 'use strict';
+import { pads } from './pads.js';
 import { StudioPlayer, tempoMap } from './player.js';
 import { tour, samplerPreview } from './tour.js';
 import { accounts } from './account.js';
@@ -7,6 +8,7 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
 // mute lanes, leave a note on a bar, answer EMPI's blind listens, open any project.
 (() => {
   const $ = (s, r = document) => r.querySelector(s);
+  pads(()=>live?.tempo() || S.project?.bpm);
   const website = document.documentElement.hasAttribute('data-listening');
   let publicRoom = website, artist = false, live;
   const clock = (seconds)  => Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0');
@@ -1123,6 +1125,7 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
   (async () => {
     const params = new URLSearchParams(location.search);
     const account = await accounts.connect();
+    if (params.get('view')==='pads' && !document.querySelector('dialog[open]')) $('#open-pads').click();
     const showAsks = params.get('view') === 'asks';
     const pinned=/^[a-f0-9]{32}$/.test(params.get('room'))?params.get('room'):null;
     publicRoom = website && (!account || params.get('view')==='recordings');
@@ -1136,7 +1139,7 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
       $('#library-h').textContent = 'Recordings';
       $('#ask-count').hidden = $('#open-note').hidden = $('.panes').hidden = true;
       $('#open-archive').hidden = $('#search-tracks').hidden = $('#search-summary').hidden = $('#listening').hidden = false;
-      for (const item of $('#more .more-list').children) if (!['install','install-help','zoom'].includes(item.id)) item.hidden = true;
+      for (const item of $('#more .more-list').children) if (!['install','install-help','zoom','open-pads'].includes(item.id)) item.hidden = true;
       $('#loop').setAttribute('aria-label','Loop this interval');
       $('#to-section').setAttribute('aria-label','Back to the start of this interval');
       if ((showAsks || pinned) && !$('#entry').open) accounts.signin();
@@ -1153,7 +1156,7 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
       $('#open-asks').textContent = 'Your part';
       $('#open-note').hidden = $('.panes').hidden = true;
       for (const item of $('#more .more-list').children) {
-        if (!['public-studio','install','install-help','mixer','zoom','signout'].includes(item.id)) item.hidden = true;
+        if (!['public-studio','install','install-help','mixer','zoom','signout','open-pads'].includes(item.id)) item.hidden = true;
       }
     }
     live=liveStudio({

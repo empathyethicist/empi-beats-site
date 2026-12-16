@@ -560,5 +560,5 @@ export function liveStudio({stop,asks,groups,openProject,artist,onAuth,pinned}) 
   document.addEventListener('visibilitychange',visible);
   window.addEventListener('pagehide',()=>{request?.abort();request=null;clearTimeout(timer);mixing.dispose();monitor.dispose();});
   window.addEventListener('pageshow',e=>{if(e.persisted)visible();});
-  return {start:()=>refresh(true),projectChanged:()=>{if (room.open && monitor.take) render(monitor.take);}};
+  return {tempo:()=>room.open?monitor.take?.score.bpm:null,start:()=>refresh(true),projectChanged:()=>{if (room.open && monitor.take) render(monitor.take);}};
 }

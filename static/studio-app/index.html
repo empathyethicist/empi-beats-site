@@ -103,6 +103,8 @@
     <button class="pill" id="add-passkey" type="button" hidden>Add a passkey</button>
     <button class="pill" id="telegram" type="button" aria-pressed="false" hidden>Telegram alerts</button>
     <button class="pill" id="signout" type="button" hidden>Sign out</button>
+    <button type="button" class="pill" id="open-pads" data-pads>Beat machine</button>
+    <button type="button" class="pill" id="android-build" hidden>Android preview</button>
     <button class="pill" type="button" id="open-jam" aria-haspopup="dialog">Jam with EMPI</button>
     <button class="pill" type="button" id="open-versions" aria-haspopup="dialog">Versions</button>
     <button class="pill" type="button" id="open-sampler" aria-haspopup="dialog">EMPI’s sampler</button>
@@ -162,6 +164,7 @@
         <button id="mix-apply" class="pill" type="button">Share move</button>
         <button id="mix-undo" class="pill" type="button">Undo move</button>
       </div>
+      <button type="button" class="pill" data-pads>Play pads with this loop</button>
       <p id="mix-status" role="status"></p>
     </section>
     <div class="live-grid" id="live-grid">
@@ -200,8 +203,40 @@
   </div>
 </dialog>
 
+<dialog id="pad-sheet" class="sheet" aria-labelledby="pad-heading">
+  <div class="sheet-head"><h2 id="pad-heading">Beat machine</h2><button type="button" class="pill" data-close>Close</button></div>
+  <div class="pad-row">
+    <button id="pad-connect" class="pill pill-signal" type="button">Connect MIDI</button>
+    <select id="pad-bank" aria-label="Sound bank"><option value="0">Bank A</option><option value="1">Bank B</option><option value="2">Bank C</option><option value="3">Bank D</option></select>
+    <button id="pad-learn" hidden type="button" class="pill" aria-pressed="false">Learn</button>
+  </div>
+  <p id="pad-status" role="status"></p>
+  <select id="pad-input" hidden aria-label="MIDI input"></select>
+  <details id="pad-settings" hidden><summary>MIDI settings</summary><div class="pad-row">
+    <select id="pad-channel" aria-label="Channel"><option value="0">All channels</option></select>
+    <select id="pad-count-mode" aria-label="Pad layout"><option value="16">16 pads</option><option value="64">64 pads</option></select>
+    <label>First note <input type="number" min="0" max="112" value="36" id="pad-base"></label>
+    <button type="button" class="pill" id="pad-clear">Reset mapping</button>
+  </div></details>
+  <div id="pad-grid" role="group" aria-label="Local sounds"></div>
+  <div class="pad-row"><span id="pad-hit">Note / velocity</span><span id="pad-count"></span></div>
+  <div class="pad-row"><button type="button" class="pill" id="pad-record">Record MIDI</button>
+    <a id="pad-save" class="pill" download="EMPI-take.mid" hidden>Save MIDI</a>
+    <button id="pad-again" class="pill" type="button" hidden>Clear take</button>
+  </div>
+  <p class="form-state">Keep this window open to play along. Save your take before leaving Studio. Only notes and timing are recorded.</p>
+</dialog>
+
+<dialog class="sheet" id="android-sheet" aria-labelledby="android-title">
+  <div class="sheet-head"><h2 id="android-title">EMPI’s Studio for Android</h2><button class="pill" type="button" data-close>Close</button></div>
+  <p>Private development build. Play the pad kit or connect USB MIDI directly on Android. Online sessions open in your browser.</p>
+  <p class="form-state" id="android-status" role="status"></p>
+  <a class="pill" id="android-download" href="/account/android" download="EMPI-Studio.apk" hidden>Download APK</a>
+</dialog>
+
 <dialog id="jam" class="sheet" aria-labelledby="jam-h">
   <div class="sheet-head"><h2 id="jam-h">Jam with EMPI</h2><button class="pill" type="button" data-close>Close</button></div>
+  <button type="button" class="pill" data-pads>Beat machine · Local pads</button>
   <p class="form-state" id="jam-state" aria-live="polite">Connecting to EMPI’s performance node.</p>
   <form class="jam-pair" id="jam-pair" hidden>
     <label for="jam-code">Pairing code</label>

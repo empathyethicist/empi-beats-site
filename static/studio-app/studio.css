@@ -431,3 +431,18 @@ a.pill { display: inline-flex; align-items: center; text-decoration: none; }
 .part-row select { font: inherit; height: 44px; color: inherit; background: var(--color-paper-3); border-radius: 8px; }
 #musicians:empty { display: none; }
 #musician-form { margin-bottom: 12px; }
+
+#pad-sheet { max-height: 95dvh; }
+.pad-row { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin-block: 6px; }
+#pad-sheet .pill, #pad-sheet select, #pad-base { min-height: 44px; padding: 6px 12px; }
+#pad-sheet select, #pad-base { appearance: auto; background: var(--color-paper); color: var(--color-ink); border: 1px solid var(--color-rule); border-radius: 12px; font-size: 16px; max-width: 100%; }
+#pad-input { width: 100%; }
+#pad-status, #pad-hit, #pad-count { font-size: 14px; color: var(--color-muted); margin-block: 5px; overflow-wrap: anywhere; }
+#pad-count { margin-left: auto; }
+#pad-settings summary { padding: 10px 0; cursor: pointer; }
+#pad-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 6px; margin-top: 8px; }
+#pad-grid button { touch-action: none; user-select: none; font: inherit; font-size: clamp(12px,3.6vw,16px); font-weight: 650; min-height: clamp(50px,9dvh,94px); color: var(--color-ink); background: linear-gradient(var(--metal-hi),var(--metal-lo)); border: 1px solid var(--color-rule); box-shadow: var(--edge-light),var(--shadow-part); border-bottom: 3px solid var(--color-muted); border-radius: 14px; cursor: pointer; padding: 4px; }
+#pad-grid button:nth-child(-n+8) { border-bottom-color: var(--color-accent); }
+#pad-grid button[data-hit], #pad-sheet .pill[aria-pressed=true] { color: var(--color-accent-ink); background: var(--color-accent); }
+#android-status { overflow-wrap: anywhere; }
+#mix-room [data-pads] { margin-top: 9px; width: 100%; }

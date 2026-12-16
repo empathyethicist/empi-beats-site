@@ -55,7 +55,7 @@ function show(kind,title,help,button) {
 
 async function confirm() {
   if (pending || !mode) return;
-  const register = mode !== 'signin';
+  const register = mode !== 'signin' && mode !== 'android';
   const state = $('entry-status');
   if (!window.PublicKeyCredential || !navigator.credentials) {
     state.textContent = 'Open this page in your phone’s browser to use passkeys.';
@@ -80,7 +80,7 @@ async function confirm() {
     const target = params.get('focus');
     const focus = /^[a-f0-9]{32}$/.test(target) ? '&focus='+target : '';
     const room=params.get('room');
-    const back=/^[a-f0-9]{32}$/.test(room)?path+'?room='+room:home+focus;
+    const back=params.get('view')==='android'||mode==='android'?path+'?view=android':/^[a-f0-9]{32}$/.test(room)?path+'?room='+room:home+focus;
     location.replace(result.account.role==='founder' && !register ? back : path);
   } catch (e) {
     if (request.signal.aborted) return;
@@ -145,10 +145,36 @@ async function connect() {
     $('signout').hidden = false;
     $('add-passkey').hidden = profile.role!=='founder';
     $('signout').textContent = 'Sign out · '+profile.name;
-    if (profile.role==='founder') musicAlerts();
+    if (profile.role==='founder') {
+      musicAlerts();
+      $('android-build').hidden=false;
+      $('android-build').onclick=android;
+      if(params.get('view')==='android') android();
+    }
     if (profile.role==='founder' && params.get('enroll')==='1') add();
   }
+  if(!profile && params.get('view')==='android') show('signin','Android preview','Sign in with your Founder passkey.','Use passkey');
   return profile;
+}
+
+async function android() {
+  $('more').close();
+  const state=$('android-status');
+  $('android-download').hidden=true;
+  state.textContent='Checking your private build…';
+  $('android-sheet').showModal();
+  try {
+    const response=await fetch('/account/android?info',{cache:'no-store',redirect:'error'});
+    if (response.status===403) {
+      $('android-sheet').close();
+      show('android','Android preview','Confirm your Founder passkey to download the private app.','Use passkey');
+      return;
+    }
+    if (!response.ok) throw Error();
+    const {bytes,sha}=await response.json();
+    state.textContent=(bytes/1048576).toFixed(1)+' MB · SHA-256 '+sha;
+    $('android-download').hidden=false;
+  } catch { state.textContent='Preview unavailable. Try again later.'; }
 }
 
 async function roster() {
