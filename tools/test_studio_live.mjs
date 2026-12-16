@@ -2,7 +2,16 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Monitor,barAt,newest,unpack} from '../static/studio-app/monitor.js';
 import {tempoMap} from '../static/studio-app/player.js';
-import {action,freshBeat,activeJam,groupsFor,facts} from '../static/studio-app/live.js';
+import {cueAt,action,freshBeat,activeJam,groupsFor,facts} from '../static/studio-app/live.js';
+
+test('silent viewers can follow the next real change while the clip is still being made',()=>{
+  const marks={bars:16,moments:[{bar:4,text:'A snare pickup'},{bar:5,text:'The hook begins'}]};
+  assert.equal(cueAt({},1),'');
+  assert.equal(cueAt(marks,1),'Bar 4 · A snare pickup');
+  assert.equal(cueAt(marks,4),'Score · A snare pickup');
+  assert.equal(cueAt(marks,5),'Score · The hook begins');
+  assert.equal(cueAt(marks,6),'');
+});
 
 test('The audience is chosen from active invites and the current session names the actual parts',()=>{
   const projects=['a','b','c'].map(id=>({id,title:'Song '+id,made_at:'2026-12-15'}));

@@ -38,6 +38,8 @@
 #live-bar { flex: 1; width: 70%; min-width: 44px; height: 40px; margin: 0; padding: 0; accent-color: var(--color-accent); cursor: pointer; }
 #live-feedback { margin: 0; font-size: var(--text-sm); color: var(--color-link); }
 #live-feedback:not(:empty) { margin-bottom: 7px; }
+#live-cue { font-size: var(--text-sm); margin: 0 0 7px; color: var(--color-ink-2); min-height: 1.45em; }
+#live-feedback:not(:empty) + #live-cue { display: none; }
 .live-controls { display: flex; flex-wrap: nowrap; gap: 12px; align-items: center; background: var(--color-paper-3); box-shadow: var(--shadow-float); border-radius: 48px; padding: 7px 12px 7px 7px; }
 .live-controls .t-play { flex: none; }
 .live-monitor { min-width: 0; flex: 1; display: grid; gap: 0; font-size: 12px; color: var(--color-muted); }

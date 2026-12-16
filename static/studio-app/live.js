@@ -143,9 +143,16 @@ export function groupsFor({projects,people},now=Date.now()) {
 }
 
 export function facts(score) {
-  const styles={uk_garage:'UK garage',rnb:'R&B',boom_bap:'Boom-bap',lofi:'Lo-fi',dnb:'Drum & bass'};
+  const styles={drill:'UK drill',uk_garage:'UK garage',rnb:'R&B',boom_bap:'Boom-bap',lofi:'Lo-fi',dnb:'Drum & bass'};
   const names=(score.styles||[]).map(key=>Object.hasOwn(styles,key)?styles[key]:label(key));
   return [names.join(' × '),score.bpm+' BPM',score.bars+' bars'].filter(Boolean).join(' · ');
+}
+
+// A cue is marked as part of the score even before any audio is ready.
+export function cueAt(score,bar) {
+  const next=score.moments?.find(m=>m.bar>=bar && m.bar<=score.bars);
+  if (!next) return '';
+  return (next.bar===bar?'Score':'Bar '+next.bar)+' · '+next.text;
 }
 
 export function liveStudio({stop,asks,groups,openProject,artist,onAuth}) {
@@ -170,7 +177,9 @@ export function liveStudio({stop,asks,groups,openProject,artist,onAuth}) {
     if (bar!==lastBar) {
       $('live-where').textContent=label(s.sections[Math.floor((bar-1)/s.width)])+' · Bar '+bar;
       $('live-bar').value=String(bar);
-      $('live-bar').setAttribute('aria-valuetext',$('live-where').textContent);
+      const cue=cueAt(s,bar);
+      $('live-cue').textContent=cue;
+      $('live-bar').setAttribute('aria-valuetext',[$('live-where').textContent,cue].filter(Boolean).join('. '));
       lastBar=bar;
     }
     const left=s.ends[bar-2]||0;
@@ -221,6 +230,7 @@ export function liveStudio({stop,asks,groups,openProject,artist,onAuth}) {
     });
     $('live-lanes').replaceChildren(...rows.map(r=>r.button));
     select(null);lastBar=lastMessage=revKeys=receiptKey=wanted=null;
+    $('live-cue').hidden=!t.score.moments?.length;
     $('live-bar').max=t.score.bars;
     $('live-change').hidden=!t.score.lanes.some(l=>l.changed?.length);
     $('live-asks').hidden=$('live-open-note').hidden=artist;
