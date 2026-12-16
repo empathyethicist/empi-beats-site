@@ -1,0 +1,11 @@
+[Unit]
+Description=Renew Studio mesh TLS using the public Studio domain challenge
+After=empi-studio.service
+
+[Service]
+Type=oneshot
+UMask=0077
+NoNewPrivileges=yes
+ExecStart=%h/.venvs/empi-mesh-acme/bin/certbot renew --non-interactive --quiet --cert-name studio.empibeats.com --config-dir %h/.local/share/empi-studio/mesh/acme --work-dir %h/.local/share/empi-studio/mesh/work --logs-dir %h/.local/share/empi-studio/mesh/logs --deploy-hook "/usr/bin/systemctl --user kill --kill-whom=main --signal=HUP empi-studio-mesh.service"
+TimeoutStartSec=2h
+MemoryMax=384M

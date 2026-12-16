@@ -1,0 +1,10 @@
+[Unit]
+Description=Check Studio mesh TLS twice a day
+
+[Timer]
+OnCalendar=*-*-* 07,19:10:00
+RandomizedDelaySec=45m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

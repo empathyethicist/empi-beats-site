@@ -1,0 +1,19 @@
+[Unit]
+Description=EMPI Studio authenticated mesh entry
+After=empi-studio.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+EnvironmentFile=%h/.config/empi-studio/mesh.env
+ExecStart=%h/.local/lib/node-v22.22.0/bin/node %h/.local/lib/empi-studio-mesh/current/gateway.cjs
+UMask=0077
+NoNewPrivileges=yes
+Restart=always
+RestartSec=10
+MemoryMax=192M
+TasksMax=40
+LimitNOFILE=512
+
+[Install]
+WantedBy=default.target
