@@ -2,7 +2,19 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Monitor,barAt,newest,unpack} from '../static/studio-app/monitor.js';
 import {tempoMap} from '../static/studio-app/player.js';
-import {cueAt,action,freshBeat,activeJam,groupsFor,facts} from '../static/studio-app/live.js';
+import {gainView,cueAt,action,freshBeat,activeJam,groupsFor,facts} from '../static/studio-app/live.js';
+
+test('track labels follow manual playback and the saved mix even when a later pass was discarded',()=>{
+  const a={kick:{gainDb:-2.5}}, b={kick:{gainDb:1.5}};
+  const t={events:[{phase:'writing'},{pass:1,changes:a},{pass:2,changes:b}]};
+  assert.equal(gainView(t),b);
+  t.kept=1;
+  assert.equal(gainView(t),a);
+  assert.equal(gainView(t,'master'),a);
+  assert.equal(gainView(t,'mix2'),b);
+  assert.equal(gainView(t,'mix3'),null);
+  assert.equal(gainView(t,'rough'),null);
+});
 
 test('silent viewers can follow the next real change while the clip is still being made',()=>{
   const marks={bars:16,moments:[{bar:4,text:'A snare pickup'},{bar:5,text:'The hook begins'}]};

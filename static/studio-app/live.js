@@ -29,7 +29,7 @@ function detail(t,e) {
     case 'arranging':return 'The rough take is in. EMPI is bringing parts in and out.';
     case 'measuring':return e.level==null?'Checking for silence.':label(e.lane)+' measures '+e.level+' LUFS before the mix.';
     case 'balancing':return 'Checking the level of each track before mixing.';
-    case 'mixing':return 'The track labels show EMPI’s gain changes.';
+    case 'mixing':return 'Follow the gain changes in the session log.';
     case 'listening':return 'Listening for parts that cover each other up.';
     case 'mastering':return 'EMPI kept mix '+t.kept+' and is setting the final level.';
     case 'checking':case 'structure':case 'quality':case 'character':case 'tone':case 'references':return 'The master is in. You can compare it with the earlier mix.';
@@ -155,10 +155,18 @@ export function cueAt(score,bar) {
   return (next.bar===bar?'Score':'Bar '+next.bar)+' · '+next.text;
 }
 
+// Follow the active pass while watching. During playback the labels
+// stay with the pass being heard until the audio crosses the bar line.
+export function gainView(take,revision) {
+  if (revision==='rough') return null;
+  const pass=/^mix[123]$/.test(revision)?Number(revision.at(-1)):take.kept;
+  return take.events.findLast(e=>e.changes && (pass==null || e.pass===pass))?.changes || null;
+}
+
 export function liveStudio({stop,asks,groups,openProject,artist,onAuth}) {
   const room=$('live');
   let selected=null, target, nonce, next, current, stamp='', paused=false, request, timer, tick=0, rows=[];
-  let revKeys, lastBar, receiptKey, wanted, lastMessage='', notice='', connected=true;
+  let revKeys, lastBar, lastView, lastSource, receiptKey, wanted, lastMessage='', notice='', connected=true;
   const output=text=>{notice=text; draw();};
   const monitor=new Monitor(draw,output);
   const post=async (action,body)=>{
@@ -174,13 +182,28 @@ export function liveStudio({stop,asks,groups,openProject,artist,onAuth}) {
     if (!room.open || !monitor.take) return;
     const t=monitor.take, s=t.score;
     const frame=monitor.position(), bar=barAt(s.ends,frame);
-    if (bar!==lastBar) {
+    if (bar!==lastBar || lastView!==t) {
       $('live-where').textContent=label(s.sections[Math.floor((bar-1)/s.width)])+' · Bar '+bar;
       $('live-bar').value=String(bar);
       const cue=cueAt(s,bar);
       $('live-cue').textContent=cue;
       $('live-bar').setAttribute('aria-valuetext',[$('live-where').textContent,cue].filter(Boolean).join('. '));
       lastBar=bar;
+    }
+    const source=monitor.comparison?'rough':monitor.playing || !monitor.auto?monitor.rev:undefined;
+    if (lastView!==t || lastSource!==source) {
+      const gains=gainView(t,source);
+      rows.forEach(({button,value,lane},i)=>{
+        const row=s.lanes[i],gain=gains?.[lane]?.gainDb;
+        const loudness=t.events.findLast(e=>e.phase==='measuring' && e.lane===lane)?.level;
+        value.textContent=Number.isFinite(gain)?db(gain):Number.isFinite(loudness)?loudness+' LUFS':
+          row.notes+(['kick','snare','hats'].includes(lane)?' hits':' notes');
+        const count=row.changed?.length;
+        const diff=count?' · '+count+' changed '+(count===1?'bar':'bars'):'';
+        button.setAttribute('aria-label',label(lane)+' · '+value.textContent+diff);
+      });
+      lastView=t;
+      lastSource=source;
     }
     const left=s.ends[bar-2]||0;
     const progress=Math.min(1,(frame-left)/(s.ends[bar-1]-left));
@@ -229,8 +252,7 @@ export function liveStudio({stop,asks,groups,openProject,artist,onAuth}) {
       return {lane,button,canvas,value};
     });
     $('live-lanes').replaceChildren(...rows.map(r=>r.button));
-    select(null);lastBar=lastMessage=revKeys=receiptKey=wanted=null;
-    $('live-cue').hidden=!t.score.moments?.length;
+    select(null);lastView=lastBar=lastMessage=revKeys=receiptKey=wanted=null;
     $('live-bar').max=t.score.bars;
     $('live-change').hidden=!t.score.lanes.some(l=>l.changed?.length);
     $('live-asks').hidden=$('live-open-note').hidden=artist;
@@ -307,7 +329,7 @@ export function liveStudio({stop,asks,groups,openProject,artist,onAuth}) {
     monitor.update(t);
     const last=t.events.at(-1);
     const event=last?.phase===t.phase?last:{phase:t.phase};
-    const gains=t.events.findLast(e=>e.changes)?.changes;
+    $('live-cue').hidden=!t.score.moments?.length;
     $('live-state').textContent=(t.active?'Live · ':'')+'Take '+t.number;
     $('live-state').toggleAttribute('data-active',t.active);
     $('live-title').textContent=action(event);
@@ -317,16 +339,9 @@ export function liveStudio({stop,asks,groups,openProject,artist,onAuth}) {
     const bars=t.score.ends.filter(f=>f<=filled).length;
     $('live-ready').style.width=Math.min(100,100*filled/end)+'%';
     $('live-progress').textContent=bars===t.score.bars?'All bars ready':bars+' / '+t.score.bars+' ready';
-    rows.forEach(({button,canvas,value,lane},i)=>{
-      const row=t.score.lanes[i];
-      const gain=gains?.[lane]?.gainDb;
-      const count=row.notes;
-      const loudness=t.events.findLast(e=>e.phase==='measuring' && e.lane===lane)?.level;
-      value.textContent=Number.isFinite(gain)?db(gain):Number.isFinite(loudness)?loudness+' LUFS':count+(['kick','snare','hats'].includes(lane)?' hits':' notes');
+    rows.forEach(({button,canvas,lane},i)=>{
       button.toggleAttribute('data-work',lane===event.lane);
-      const diff=row.changed?.length?' · '+row.changed.length+' changed bars':'';
-      button.setAttribute('aria-label',label(lane)+' · '+value.textContent+diff);
-      paint(canvas,row,i,t);
+      paint(canvas,t.score.lanes[i],i,t);
     });
     const versions=t.revisions.filter(rev=>t.audio[rev]?.pages && !t.audio[rev].error);
     const mix=$('live-mix');
