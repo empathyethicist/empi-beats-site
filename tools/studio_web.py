@@ -18,7 +18,7 @@ def package(app, catalog, target):
     shutil.copyfile(app.parent / 'sw.js', target.parent / 'sw.js')
     for sub in ['engine', 'img', 'vendor', 'waves']:
         (target / sub).mkdir()
-    for name in ['base.css', 'tokens.css', 'studio.css', 'studio.js', 'sw.js', 'player.js', 'install.js',
+    for name in ['base.css', 'tokens.css', 'studio.css', 'studio.js', 'sw.js', 'player.js', 'tour.js', 'install.js',
                  'vendor/qrcode.js', 'engine/engine.js', 'engine/worklet.js', 'engine/mixspec.js',
                  'engine/empi_studio_engine.wasm']:
         shutil.copyfile(app / name, target / name)

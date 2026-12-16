@@ -1,8 +1,8 @@
 // The allowlist is also the phone's storage budget. No audio, project,
 // invite, access redirect or answer belongs in the offline shell.
 const PREFIX = 'empi-studio-shell-';
-const SHELL = PREFIX+'v3';
-const FILES = ['index.html','studio.css','studio.js','install.js','player.js','tokens.css','base.css',
+const SHELL = PREFIX+'v4';
+const FILES = ['index.html','studio.css','studio.js','install.js','player.js','tour.js','tokens.css','base.css',
   'manifest.webmanifest','img/icon-192.png','img/empi-neutral.png','img/empi-thoughtful.png',
   'img/empi-excited.png','vendor/qrcode.js','engine/engine.js','engine/mixspec.js','engine/worklet.js',
   'engine/empi_studio_engine.wasm'];

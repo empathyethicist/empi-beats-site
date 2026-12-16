@@ -1,5 +1,6 @@
 'use strict';
 import { StudioPlayer } from './player.js';
+import { tour } from './tour.js';
 // EMPI Studio — the Founder's room: hear a project, see what EMPI did on the bar grid, solo and
 // mute lanes, leave a note on a bar, answer EMPI's blind listens, open any project.
 (() => {
@@ -601,37 +602,11 @@ import { StudioPlayer } from './player.js';
     card._order = order; card._pads = pads; card._now = now;
     return card;
   }
-  // The tour on the card in view: the same stretch of 1 then 2 (a long piece: 8 s from 30 % in; a short one: all of it).
+  let cuts = false;
   function startTour(card) {
     stopTour();
-    const players = card._order.map((s) => { const p = new Audio(s.src); p.preload = 'auto'; return p; });
-    let i = 0; let timer = 0; let start = 0; let len = 0; let alive = true; let dur = 0; let dragging = false;
-    const seek = card._seek; const time = card._time;
-    const show = (t) => { if (!seek) return; seek.value = String(Math.floor(t)); seek.setAttribute('aria-valuetext', `${clock(t)} of ${clock(dur)}`); time.textContent = `${clock(t)} / ${clock(dur)}`; };
-    players.forEach((p, j) => p.addEventListener('timeupdate', () => { if (alive && j === i && !dragging && !p.paused) show(p.currentTime); }));
-    const ready = Promise.all(players.map((p) => new Promise((res) => { if (p.readyState >= 1) res(); else p.addEventListener('loadedmetadata', res, { once: true }); })));
-    const play = (k) => {
-      if (!alive) return;
-      i = k; players.forEach((p, j) => { if (j !== k) p.pause(); });
-      const p = players[k]; p.currentTime = start; p.play().catch(() => {});
-      card._pads.forEach((b, j) => b.setAttribute('aria-pressed', String(j === k)));
-      card._now.textContent = players.length > 1 ? `Playing ${k + 1}` : 'Playing';
-      clearTimeout(timer); timer = setTimeout(() => play((k + 1) % players.length), Math.max(1, Math.min(len, dur - start)) * 1000);
-    };
-    ready.then(() => {
-      const d = Math.min(...players.map((p) => p.duration || 8));
-      // one record (a sample to approve) plays on from 30 % in; a pair alternates the same 8 s
-      const at = card._order[0].start_s;   // a follow-up starts just before the bar the note was about
-      start = at != null ? Math.min(at, Math.max(0, d - 1)) : d > 20 ? Math.round(d * 0.3) : 0; len = players.length === 1 ? d : d > 20 ? 8 : d; dur = d;
-      if (seek) {
-        seek.max = String(Math.floor(d)); seek.removeAttribute('disabled'); show(start);
-        seek.oninput = () => { dragging = true; show(Number(seek.value)); };
-        seek.onchange = () => { dragging = false; start = Math.min(Number(seek.value), Math.max(0, d - 1)); play(i); };
-      }
-      play(0);
-    });
-    feedTour = { card, jump: (k) => ready.then(() => play(k)), stop: () => { alive = false; clearTimeout(timer); players.forEach((p) => p.pause()); card._pads.forEach((b) => b.setAttribute('aria-pressed', 'false')); card._now.textContent = ''; } };
-    card._tour = feedTour;
+    if (document.hidden || !$('#asks').open || !card.isConnected || !card._order) return;
+    card._tour = feedTour = tour(card,clock,cuts);
   }
   function stopTour() { if (feedTour) feedTour.stop(); feedTour = null; }
   // Two kinds of asks share the feed: blind taste (pairs) and samples to approve; the filter shows one kind or both.
@@ -680,17 +655,34 @@ import { StudioPlayer } from './player.js';
       el('p', { class: 'ask-facts', text: 'The Producer only changes when you say so.' }));
     return card;
   }
-  let feedSeen = null;
+  let feedSeen = null, feedRequest = 0, visibleCard = null;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopTour();
+    else if (visibleCard && $('#asks').open) startTour(visibleCard);
+  });
+  window.addEventListener('pagehide',stopTour);
   async function loadAsks() {
+    const request = ++feedRequest;
     try {
-      askItems = (await api('/api/asks')).asks || [];
-      try { guidelines = await api('/api/sample-guidelines'); } catch (_) { guidelines = null; }
-      try { calibration = await api('/api/producer-calibration'); } catch (_) { calibration = null; }
-      askCounts(); renderAsks();
+      const active = $('#asks').open;
+      const [data,guide,report] = await Promise.all([api('/api/asks'),
+        active && api('/api/sample-guidelines').catch(()=>null),
+        active && api('/api/producer-calibration').catch(()=>null)]);
+      if (feedRequest !== request) return;
+      askItems = data.asks || [];
+      cuts = data.cue_seconds === 8;
+      askCounts();
+      if (!active || !$('#asks').open) return;
+      guidelines = guide;
+      calibration = report;
+      renderAsks();
     }
-    catch (e) { $('#ask-feed').replaceChildren(el('section', { class: 'ask-card' }, el('p', { class: 'ask-title', text: `Could not load what EMPI is asking (${e.message}).` }))); }
+    catch (e) { if (feedRequest !== request) return; $('#ask-feed').replaceChildren(el('section', { class: 'ask-card' }, el('p', { class: 'ask-title', text: `Could not load what EMPI is asking (${e.message}).` }))); }
   }
   function renderAsks() {
+    stopTour();
+    visibleCard = null;
+    if (feedSeen) feedSeen.disconnect();
     const feed = $('#ask-feed'); feed.replaceChildren(); feed.scrollTop = 0;
     document.querySelectorAll('[data-ask-filter]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.askFilter === askFilter)));
     {
@@ -700,10 +692,14 @@ import { StudioPlayer } from './player.js';
       if (!n) { feed.append(el('section', { class: 'ask-card' }, el('p', { class: 'ask-title', text: askFilter === 'samples' ? 'No samples waiting for you.' : 'Nothing waiting. EMPI will ask when it is unsure.' }))); return; }
       for (const a of asks) feed.append(askCard(a));
       feed.append(el('section', { class: 'ask-card' }, el('p', { class: 'ask-title', text: 'That’s everything EMPI was unsure about.' })));
-      if (feedSeen) feedSeen.disconnect();
-      feedSeen = new IntersectionObserver((entries) => {
-        for (const e of entries) if (e.isIntersecting && e.intersectionRatio >= 0.6 && e.target._order) { if (!feedTour || feedTour.card !== e.target) startTour(e.target); }
-        else if (!e.isIntersecting && feedTour && feedTour.card === e.target) stopTour();
+      feedSeen = new IntersectionObserver((entries,observer) => {
+        if (observer !== feedSeen || !$('#asks').open) return;
+        for (const e of entries) {
+          if (e.isIntersecting && e.intersectionRatio >= .6 && e.target._order) {
+            visibleCard = e.target;
+            if (feedTour?.card !== visibleCard) startTour(visibleCard);
+          } else if (visibleCard === e.target) { visibleCard = null; stopTour(); }
+        }
       }, { root: feed, threshold: [0, 0.6] });
       feed.querySelectorAll('.ask-card').forEach((x) => feedSeen.observe(x));
     }
@@ -922,9 +918,15 @@ import { StudioPlayer } from './player.js';
   $('#open-asks').addEventListener('click', () => {
     stop();
     if (publicRoom) { location.assign(listenUrl); return; }
-    loadAsks(); $('#asks').showModal();
+    $('#asks').showModal(); loadAsks();
   });
-  $('#asks').addEventListener('close', () => { stopTour(); if (feedSeen) feedSeen.disconnect(); });
+  $('#asks').addEventListener('close', () => {
+    feedRequest++;
+    stopTour();
+    if (feedSeen) feedSeen.disconnect();
+    feedSeen = visibleCard = null;
+    $('#ask-feed').replaceChildren();
+  });
   document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => { b.closest('dialog').close(); if (askPlayer) askPlayer.pause(); }));
   document.addEventListener('keydown', (e) => { if (e.code === 'Space' && !e.target.closest('input, textarea, button, dialog')) { e.preventDefault(); S.playing ? stop() : play(); } });
   if (reduceMotion) document.documentElement.setAttribute('data-reduced', '');
