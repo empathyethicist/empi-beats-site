@@ -6,7 +6,7 @@
   const button = document.getElementById('install');
   const help = document.getElementById('install-help');
   const mode = window.matchMedia('(display-mode: standalone)');
-  if (!button || !help || navigator.standalone || mode.matches || !window.isSecureContext) return;
+  if (!button || !help || globalThis.empiApp?.postMessage || navigator.standalone || mode.matches || !window.isSecureContext) return;
   let invitation;
   const installed = () => {
     invitation = null;

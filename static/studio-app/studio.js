@@ -1,5 +1,5 @@
 'use strict';
-import { pads } from './pads.js';
+import { pads, appAction } from './pads.js';
 import { StudioPlayer, tempoMap } from './player.js';
 import { tour, samplerPreview } from './tour.js';
 import { accounts } from './account.js';
@@ -9,6 +9,13 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
 (() => {
   const $ = (s, r = document) => r.querySelector(s);
   pads(()=>live?.tempo() || S.project?.bpm);
+  if (globalThis.empiApp?.postMessage) {
+    for (const link of document.querySelectorAll('#export a[download], #android-download')) {
+      link.addEventListener('click',e=>{
+        if (e.isTrusted && appAction('save',link.href)) e.preventDefault();
+      });
+    }
+  }
   const website = document.documentElement.hasAttribute('data-listening');
   let publicRoom = website, artist = false, live;
   const clock = (seconds)  => Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0');
@@ -1068,11 +1075,16 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
     $('#guest-page').hidden = person;
     $('#guest-url').setAttribute('aria-label',person?'Personal invite':'Connector link');
     inviteFor = name; $('#guest-url').value = link; $('#guest-page').href = link; $('#guest-copy').textContent = 'Copy link'; $('#guest-invite').hidden = false;
-    $('#guest-share').hidden = !navigator.share;
+    $('#guest-share').hidden = !navigator.share && !globalThis.empiApp?.postMessage;
     const box = $('#guest-qr'); box.replaceChildren();
     if (window.qrcode) { const q = qrcode(0, 'M'); q.addData(link); q.make(); box.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); }
   }
-  $('#guest-share').addEventListener('click', () => navigator.share({ title: 'Play with EMPI', text: accounts.isPersonal() ? inviteFor+', join my project in EMPI’s Studio with your own passkey.' : inviteFor+', open this link to connect your AI artist to EMPI Beats.', url: $('#guest-url').value }).catch(() => {}));
+  $('#guest-share').addEventListener('click', e=>{
+    if (!e.isTrusted) return;
+    const url=$('#guest-url').value;
+    if (appAction('share',url)) return;
+    navigator.share?.({ title:'Play with EMPI', text: accounts.isPersonal() ? inviteFor+', join my project in EMPI’s Studio with your own passkey.' : inviteFor+', open this link to connect your AI artist to EMPI Beats.', url }).catch(()=>{});
+  });
   const ago = (iso) => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 2 ? 'just now' : m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
   async function loadGuests() {
     const list = $('#guest-list'); list.replaceChildren();

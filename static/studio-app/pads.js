@@ -135,6 +135,22 @@ export function voice(index,bank,rate) {
   return data;
 }
 
+// Android injects this small channel only on the verified Studio origin.
+// Standard browsers use their existing local pad panel and file handling.
+export function appAction(action, value, bridge=globalThis.empiApp) {
+  if (typeof bridge?.postMessage!=='function') return false;
+  let message;
+  if (action==='pads') {
+    const bpm=Math.round(Number(value));
+    message='pads:'+(bpm>=30 && bpm<=300?bpm:120);
+  } else if (action==='save' || action==='share') {
+    if (typeof value!=='string' || !value.startsWith('https://studio.empibeats.com/')) return false;
+    message=action+':'+value;
+  } else return false;
+  try { bridge.postMessage(message); return true; }
+  catch { return false; }
+}
+
 export function pads(tempo) {
   const $=id=>document.getElementById('pad-'+id);
   const sheet=$('sheet'),grid=$('grid'),connect=$('connect');
@@ -280,6 +296,7 @@ export function pads(tempo) {
   document.addEventListener('visibilitychange',()=>{if(document.hidden && sheet.open)release();});
   for (const open of document.querySelectorAll('[data-pads]')) open.onclick=()=>{
     document.getElementById('more').close();
+    if (appAction('pads',tempo())) return;
     sheet.showModal();
     say('Play locally or connect your controller. No microphone.');
   };

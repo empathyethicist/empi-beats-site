@@ -58,7 +58,9 @@ async function confirm() {
   const register = mode !== 'signin' && mode !== 'android';
   const state = $('entry-status');
   if (!window.PublicKeyCredential || !navigator.credentials) {
-    state.textContent = 'Open this page in your phone’s browser to use passkeys.';
+    state.textContent = globalThis.empiApp?.postMessage
+      ? 'Passkeys are unavailable here. Update Android System WebView or use Studio in Chrome.'
+      : 'Open this page in your phone’s browser to use passkeys.';
     return;
   }
   if (mode === 'fresh') {
@@ -147,6 +149,7 @@ async function connect() {
     $('signout').textContent = 'Sign out · '+profile.name;
     if (profile.role==='founder') {
       musicAlerts();
+      if (globalThis.empiApp?.postMessage) $('android-build').textContent='Android app updates';
       $('android-build').hidden=false;
       $('android-build').onclick=android;
       if(params.get('view')==='android') android();

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {PadInput,readHit,makeTake} from '../static/studio-app/pads.js';
+import {PadInput,readHit,makeTake,appAction} from '../static/studio-app/pads.js';
 test('note-on velocity, optional channel, offset and four banks',()=>{
   assert.deepEqual(readHit([0x99,36,101],{channel:10}),{index:0,bank:0,velocity:101,note:36,channel:10});
   for(const msg of [[0x90,36,0],[0x80,36,50],[0x90,35,100],[0x90,52,60],[0xB0,36,64],[0xf8],[0x90,36],[0x90,36,128]])
@@ -60,4 +60,18 @@ test('the shared local pad kit has 64 finite, audible, bounded one-shots',()=>{
     assert.ok(audio.every(x=>Number.isFinite(x) && Math.abs(x)<=1));
     assert.ok(audio.some(x=>Math.abs(x)>.05));
   }
+});
+
+test('only the app consumes native actions and browser failures fall back',()=>{
+  const messages=[],bridge={postMessage:value=>messages.push(value)};
+  assert.equal(appAction('pads',74),false);
+  assert.equal(appAction('pads',74,bridge),true);
+  assert.equal(appAction('pads',NaN,bridge),true);
+  assert.equal(appAction('save','https://studio.empibeats.com/account/android',bridge),true);
+  assert.equal(appAction('share','https://studio.empibeats.com/studio/#invite=fixture',bridge),true);
+  assert.equal(appAction('save','https://studio.empibeats.com.other/archive',bridge),false);
+  assert.equal(appAction('pads',121,{postMessage(){throw Error();}}),false);
+  assert.equal(appAction('signin','anything',bridge),false);
+  assert.deepEqual(messages,['pads:74','pads:120','save:https://studio.empibeats.com/account/android',
+    'share:https://studio.empibeats.com/studio/#invite=fixture']);
 });
