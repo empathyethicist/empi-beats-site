@@ -421,7 +421,13 @@ a.pill { display: inline-flex; align-items: center; text-decoration: none; }
 #entry-title { font-size: 1.7rem; letter-spacing: -.03em; line-height: 1.18; }
 #entry-help { margin: 12px 0 20px; color: var(--color-ink-2); }
 #entry-invite { color: var(--color-ink-2); font-size: .9rem; margin: 16px 0 8px; }
-#owner-setup { min-height: 44px; align-content: center; display: block; width: fit-content; color: var(--color-muted); font-size: .86rem; }
+#entry-options { margin-top: 10px; font-size: .92rem; }
+#entry-options summary { cursor: pointer; padding: 12px 0; color: var(--color-accent); }
+#entry-options[open] ~ #entry-invite { display: none; }
+#entry-options p { margin: 0 0 12px; color: var(--color-ink-2); }
+#entry-nearby { min-height: 44px; margin-bottom: 10px; }
+#owner-setup { min-height: 44px; align-content: center; display: block; width: fit-content; color: var(--color-accent); }
+#entry-status { margin-top: 12px; color: var(--color-ink); overflow-wrap: anywhere; }
 #entry-status:empty { display: none; }
 #part-form input, #part-form select { width: 100%; min-width: 0; }
 #part-file { padding: 12px; }

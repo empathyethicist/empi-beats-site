@@ -8,7 +8,7 @@ const home = path+'?view=asks';
 const inviteHash = new URLSearchParams(location.hash.slice(1));
 let invite = inviteHash.get('invite');
 if (invite) history.replaceState(null,'',path);
-let profile, mode, pending, controller, humanLink = false;
+let profile, mode, pending, controller, prepared, humanLink = false;
 
 async function service(action,data) {
   // A dropped session lookup must not strand the listening workspace.
@@ -16,7 +16,9 @@ async function service(action,data) {
   const r = await fetch('/account/'+action,{signal,redirect:'error',cache:'no-store',...(data ? {
     method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data),
   }:{})});
-  if (!r.ok || !r.headers.get('content-type')?.startsWith('application/json')) throw Error('unavailable');
+  if (!r.ok || !r.headers.get('content-type')?.startsWith('application/json')) {
+    throw Object.assign(Error('unavailable'),{status:r.status});
+  }
   return r.json();
 }
 
@@ -42,42 +44,80 @@ function serialize(credential) {
     clientExtensionResults:credential.getClientExtensionResults()};
 }
 
+const signingIn = () => mode==='signin' || mode==='android';
+const canUse = method => !!window.PublicKeyCredential && typeof navigator.credentials?.[method]==='function';
+
 function show(kind,title,help,button) {
+  prepared = null;
   mode = kind;
   $('entry-title').textContent = title;
   $('entry-help').textContent = help;
   $('entry-status').textContent = '';
   $('enter').hidden = !button;
   $('enter').querySelector('span').textContent = button || '';
-  $('entry-invite').hidden = $('owner-setup').hidden = kind !== 'signin';
+  $('entry-invite').hidden = kind !== 'signin';
+  $('entry-options').open = false;
+  $('entry-options').hidden = !signingIn();
+  $('owner-setup').hidden = !signingIn();
+  $('entry-nearby').hidden = $('entry-nearby-help').hidden = !signingIn() || !canUse('get');
   if (!$('entry').open) $('entry').showModal();
 }
 
-async function confirm() {
-  if (pending || !mode) return;
-  const register = mode !== 'signin' && mode !== 'android';
-  const state = $('entry-status');
-  if (!window.PublicKeyCredential || !navigator.credentials) {
-    state.textContent = globalThis.empiApp?.postMessage
-      ? 'Passkeys are unavailable here. Update Android System WebView or use Studio in Chrome.'
-      : 'Open this page in your phone’s browser to use passkeys.';
-    return;
-  }
+function explain(text) {
+  $('entry-status').textContent = text;
+  if (signingIn()) $('entry-options').open = true;
+}
+
+function noSelection() {
+  if (!signingIn()) return explain('No passkey created. Try again with your preferred passkey manager.');
+  explain('Sign-in didn’t finish. Try again or check your passkey options.');
+  // Some browsers need get() in the tap itself. Prepare one fresh challenge,
+  // without requesting credentials or submitting anything until another tap.
+  // The server allows 180s. Leave the full 120s for the device prompt.
+  const slot=prepared={until:Date.now()+45000};
+  service('begin',{action:'signin'}).then(data=>{
+    if (prepared===slot) slot.data=data;
+  }).catch(()=>{}); // A normal on-demand request remains available.
+}
+
+function unsupported() {
+  $('entry-nearby').hidden = $('entry-nearby-help').hidden = true;
+  explain(mode==='invite'
+    ? 'Open the original invitation in a full browser that supports your passkey manager.'
+    : 'Passkeys are unavailable here. Open studio.empibeats.com/asks in a full browser with your passkey manager enabled.');
+}
+
+async function confirm(nearby=false) {
+  if (pending || !mode || (nearby && !signingIn())) return;
   if (mode === 'fresh') {
     location.assign('/founder');
     return;
   }
+  const register = !signingIn();
+  const method = register ? 'create' : 'get';
+  if (!canUse(method)) return unsupported();
   const request = new AbortController();
   controller = request;
   pending = true;
-  $('enter').disabled = true;
+  $('entry-status').textContent = '';
+  $('enter').disabled = $('entry-nearby').disabled = true;
+  let step='begin';
   try {
-    const {options,tx} = await service('begin',{action:register?'register':'signin',invite:mode==='invite'?invite:undefined});
+    const ready=!register && prepared && prepared.until>Date.now() ? prepared.data : null;
+    prepared=null;
+    const {options,tx} = ready || await service('begin',{action:register?'register':'signin',invite:mode==='invite'?invite:undefined});
     if (request.signal.aborted) return;
     const publicKey = credentialOptions(options,register);
-    const credential = await navigator.credentials[register?'create':'get']({publicKey,signal:request.signal});
-    if (!credential || request.signal.aborted) return;
+    // A user-selected WebAuthn hint only. Keep discovery unrestricted and
+    // leave the actual transport, proximity check and prompt to the platform.
+    if (nearby) publicKey.hints=['hybrid'];
+    step='picker';
+    const credential = await navigator.credentials[method]({publicKey,signal:request.signal});
+    if (request.signal.aborted) return;
+    if (!credential) return noSelection();
+    step='finish';
     const result = await service('finish',{tx,response:serialize(credential)});
+    if (request.signal.aborted) return;
     try { localStorage.setItem('empi-has-passkey','1'); } catch { /* optional hint */ }
     const target = params.get('focus');
     const focus = /^[a-f0-9]{32}$/.test(target) ? '&focus='+target : '';
@@ -86,16 +126,20 @@ async function confirm() {
     location.replace(result.account.role==='founder' && !register ? back : path);
   } catch (e) {
     if (request.signal.aborted) return;
-    if (e.name === 'NotAllowedError' || e.name === 'AbortError') state.textContent = 'Cancelled. You can try again.';
-    else if (e.name === 'InvalidStateError') signin();
-    else if (mode === 'invite') state.textContent = 'This invite may have expired. Ask for a new one.';
-    else if (mode === 'add' && profile?.role==='founder') {
+    if (step==='picker' && (e.name==='NotSupportedError' || e.name==='SecurityError')) unsupported();
+    else if (step==='picker' && e.name==='InvalidStateError' && register) {
+      if (profile) explain('This passkey is already registered. You can keep using it to sign in.');
+      else signin();
+    } else if (step==='picker') noSelection();
+    else if (e.status===403 && mode === 'invite') explain('This invite may have expired. Ask for a new one.');
+    else if (step==='begin' && e.status===403 && mode === 'add' && profile?.role==='founder') {
       show('fresh','Confirm your identity','Sign in again to add a passkey.','Continue');
-    } else state.textContent = 'Couldn’t confirm your passkey. Check your connection and try again.';
+    } else if (step==='finish' && e.status===403) explain('Studio couldn’t verify this passkey. Try again with your EMPI Beats passkey.');
+    else explain('Couldn’t confirm your passkey. Check your connection and try again.');
   } finally {
     pending = false;
     controller = null;
-    $('enter').disabled = false;
+    $('enter').disabled = $('entry-nearby').disabled = false;
   }
 }
 function signin(tap=false) {
@@ -127,8 +171,9 @@ async function musicAlerts() {
 
 async function connect() {
   if (!site) return null;
-  $('enter').addEventListener('click',confirm);
-  $('entry').addEventListener('close',()=>{ controller?.abort(); invite = null; });
+  $('enter').addEventListener('click',()=>confirm());
+  $('entry-nearby').addEventListener('click',()=>confirm(true));
+  $('entry').addEventListener('close',()=>{ controller?.abort(); prepared = null; invite = null; });
   $('signout').onclick = async () => {
     try { await service('signout',{}); location.replace(path); }
     catch { $('signout').textContent='Try signing out again'; }

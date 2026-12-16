@@ -295,8 +295,15 @@
     <span>Sign in with a passkey</span>
   </button>
   <p id="entry-status" class="form-state" role="status"></p>
+  <details id="entry-options" hidden>
+    <summary>Need help with your passkey?</summary>
+    <p>Check that your passkey manager is enabled and synced.</p>
+    <p>In Cromite, go to Settings → Passwords, turn on <strong>Enable Android Credential Manager</strong> and relaunch.</p>
+    <button class="pill" type="button" id="entry-nearby">Try a nearby device</button>
+    <p id="entry-nearby-help">Available in supported browsers.</p>
+    <a id="owner-setup" href="/founder">Founder setup and recovery</a>
+  </details>
   <p id="entry-invite">Joining a project for the first time? Open the invite from EMPI Beats.</p>
-  <a id="owner-setup" href="/founder">Founder setup and recovery</a>
 </dialog>
 <dialog id="contribute" class="sheet" aria-labelledby="part-title">
   <div class="sheet-head"><h2 id="part-title">Your part</h2><button class="pill" type="button" data-close>Close</button></div>
