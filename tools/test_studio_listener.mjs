@@ -20,7 +20,7 @@ test('AAC pages overlap only for decoder priming and trim the last packet', () =
 
 test('Offline shell excludes media, the review API, invites and sign-in responses', () => {
   const handlers = {}, intercepted = [];
-  const scope = 'https://empibeats.com/studio/';
+  const scope = 'https://studio.empibeats.com/studio/';
   vm.runInNewContext(source('sw.js'),{ URL, self:{ registration:{ scope },addEventListener:(k,v)=>{handlers[k]=v;} } });
   for (const path of ['/studio/','/studio/player.js','/studio/?view=asks','/api/asks','/mcp/example','/audio/example.mp3','/media/example/master.m4a']) {
     const e = {request:new Request(new URL(path,scope)),respondWith(p){ intercepted.push(path); p.catch(()=>{}); }};
@@ -55,6 +55,21 @@ test('The archive leaves Studio caches and both streaming paths alone', async ()
   for (const path of ['/studio/','/audio/x.mp3','/api/asks','/media/stem.m4a']) {
     handlers.fetch({request:new Request('https://empibeats.com'+path),respondWith(){assert.fail(path);}});
   }
+});
+
+test('The Studio robot leads home and the archive links straight back to the installed app', () => {
+  const robot = source('index.html').match(/<a class="mark"[^>]*>.*?<\/a>/)[0];
+  assert.match(robot,/href="https:\/\/empibeats\.com\/"[^>]*aria-label="EMPI Beats home"/);
+  assert.match(robot,/id="avatar"/);
+  const label = 'EMPI’s Studio';
+  for (const file of ['../../layouts/index.html','../../deploy/nginx/empibeats.com.vps.conf']) {
+    const link=source(file).match(/<a class="studio-link"[^>]*>.*?<\/a>/)[0];
+    assert.match(link,/href="https:\/\/studio\.empibeats\.com\/"/);
+    assert.ok(link.endsWith(label+'</a>'));
+  }
+  const m=JSON.parse(source('manifest.webmanifest'));
+  assert.deepEqual([m.name,m.short_name],[label,label]);
+  assert.ok(source('index.html').includes('name="apple-mobile-web-app-title" content="'+label+'"'));
 });
 
 test('The private manifest keeps credentials and all installation icons are real files', () => {

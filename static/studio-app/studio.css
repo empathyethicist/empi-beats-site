@@ -39,7 +39,8 @@ button, input, textarea { font: inherit; color: inherit; }
 
 /* Top bar */
 .bar { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: var(--space-xs); min-height: var(--bar-h); padding: 0 max(var(--space-md), calc((100% - 1200px) / 2 + var(--space-lg))); background: var(--color-paper); border-bottom: var(--rule-hair) solid var(--color-rule); }
-.mark { display: flex; align-items: center; gap: var(--space-xs); font-family: var(--font-display); font-size: var(--text-md); font-weight: 600; margin-right: auto; white-space: nowrap; }
+.mark { min-width: var(--hit); min-height: var(--hit); justify-content: center; color: inherit; text-decoration: none; border-radius: 24px; display: flex; align-items: center; gap: var(--space-xs); font-family: var(--font-display); font-size: var(--text-md); font-weight: 600; margin-right: auto; white-space: nowrap; }
+.mark:hover .avatar, .mark:focus-visible .avatar { box-shadow: 0 0 0 2px var(--color-accent), 0 0 14px var(--color-glow); }
 .avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--color-paper-2); image-rendering: pixelated; box-shadow: 0 0 0 2px var(--color-rule), 0 0 14px var(--color-glow); }
 .pill { min-height: 40px; padding: 0 var(--space-md); border-radius: var(--radius-pill); border: var(--rule-hair) solid var(--color-rule); background: var(--color-paper-2); box-shadow: var(--edge-light); cursor: pointer; display: inline-flex; align-items: center; gap: var(--space-xs); white-space: nowrap; }
 .pill:hover { border-color: var(--color-muted); }
@@ -389,7 +390,7 @@ a.pill { display: inline-flex; align-items: center; text-decoration: none; }
 .entry-id img { border-radius: 50%; image-rendering: pixelated; box-shadow: 0 0 16px var(--color-glow); }
 #entry-title { font-size: 1.7rem; letter-spacing: -.03em; line-height: 1.18; }
 #entry-help { margin: 12px 0 20px; color: var(--color-ink-2); }
-#entry-invite { color: var(--color-ink-2); font-size: .9rem; margin-bottom: 8px; }
+#entry-invite { color: var(--color-ink-2); font-size: .9rem; margin: 16px 0 8px; }
 #owner-setup { min-height: 44px; align-content: center; display: block; width: fit-content; color: var(--color-muted); font-size: .86rem; }
 #entry-status:empty { display: none; }
 #part-form input, #part-form select { width: 100%; min-width: 0; }
