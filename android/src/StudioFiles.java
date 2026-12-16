@@ -22,7 +22,8 @@ final class StudioFiles {
     private boolean writing;
     private volatile HttpsURLConnection active;
 
-    StudioFiles(Activity host) { this.host=host; }
+    private final StudioMesh mesh;
+    StudioFiles(Activity host,StudioMesh mesh) { this.host=host; this.mesh=mesh; }
 
     private void tell(String s) {
         if(!host.isDestroyed()) Toast.makeText(host,s,Toast.LENGTH_LONG).show();
@@ -87,7 +88,7 @@ final class StudioFiles {
     private void stream(String url,Uri target,String cookies) throws IOException {
         String name=StudioRoute.filename(url);
         if(name==null) throw new IOException();
-        HttpsURLConnection c=(HttpsURLConnection)new URL(url).openConnection();
+        HttpsURLConnection c=mesh.download(new URL(url));
         active=c;
         c.setInstanceFollowRedirects(false); c.setUseCaches(false);
         c.setConnectTimeout(15000); c.setReadTimeout(180000);

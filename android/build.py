@@ -1,5 +1,6 @@
 """Build and test an unsigned preview outside the source tree. No signing credentials."""
 import hashlib
+import ipaddress
 import os
 from pathlib import Path
 import shutil
@@ -30,6 +31,10 @@ def build(tmp):
     icon = tmp / "res/drawable-nodpi"
     for d in [kit, icon, tmp / "classes", tmp / "tests", tmp / "dex"]:
         d.mkdir(parents=True)
+    addresses = [ipaddress.IPv4Address(os.environ[key]) for key in ("EMPI_MESH_PHONE", "EMPI_MESH_BIND")]
+    if len(set(addresses)) != 2 or not all(ip in ipaddress.ip_network("100.64.0.0/10") for ip in addresses):
+        raise SystemExit("Expected distinct phone and node mesh addresses")
+    (tmp / "assets/mesh.txt").write_text("".join(f"{ip}\n" for ip in addresses))
     with ZipFile(webkit) as aar:
         (tmp / "webkit.jar").write_bytes(aar.read("classes.jar"))
         license_name = "META-INF/androidx/webkit/webkit/LICENSE.txt"

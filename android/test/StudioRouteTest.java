@@ -29,6 +29,12 @@ public final class StudioRouteTest {
         }
         assert StudioRoute.filename(base+"downloads")==null;
         assert StudioRoute.filename(host+"/account/android").endsWith(".apk");
+        assert StudioRoute.meshPair("100.64.11.2","100.127.11.4");
+        for(String bad:new String[]{null,"",host,"0.0.0.0","127.0.0.1","100.64.11.2","100.64.00.3",
+            "100.128.2.2","100.62.33.44","100.65.0.300","100.72.12.3:80"}) {
+            assert !StudioRoute.meshPair("100.64.11.2",bad);
+            assert !StudioRoute.meshPair(bad,"100.64.11.2");
+        }
         assert StudioRoute.tempo("pads:74")==74 && StudioRoute.tempo("pads:300")==300;
         for(String invalid:new String[]{"pads:", "pads:4","pads:301","pads:74:","play","pads:-1","pads:undefined",null})
             assert StudioRoute.tempo(invalid)==0;

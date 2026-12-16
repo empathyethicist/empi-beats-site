@@ -16,6 +16,7 @@ import java.util.Collections;
 final class StudioWindow extends FrameLayout {
     private final StudioActivity host;
     private final StudioFiles files;
+    private final StudioMesh mesh;
     private final LinearLayout fallback;
     private final TextView detail;
     private final ProgressBar loading;
@@ -26,7 +27,8 @@ final class StudioWindow extends FrameLayout {
     StudioWindow(StudioActivity activity) {
         super(activity);
         host=activity;
-        files=new StudioFiles(host);
+        mesh=new StudioMesh(host);
+        files=new StudioFiles(host,mesh);
         setBackgroundColor(0xff0a0f1a);
         loading=new ProgressBar(host,null,android.R.attr.progressBarStyleHorizontal);
         addView(loading,new FrameLayout.LayoutParams(-1,host.dp(4),Gravity.TOP));
@@ -69,7 +71,7 @@ final class StudioWindow extends FrameLayout {
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         s.setMediaPlaybackRequiresUserGesture(true);
         s.setJavaScriptCanOpenWindowsAutomatically(false);
-        s.setUserAgentString(s.getUserAgentString()+" EMPIStudio/0.2");
+        s.setUserAgentString(s.getUserAgentString()+" EMPIStudio/0.3");
         CookieManager.getInstance().setAcceptThirdPartyCookies(view,false);
         if(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)) {
             try { WebSettingsCompat.setWebAuthenticationSupport(s,WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_APP); }
@@ -165,7 +167,9 @@ final class StudioWindow extends FrameLayout {
                 error("Update Android System WebView to open Studio.");return;
             }
         }
-        web.setVisibility(VISIBLE); web.loadUrl(url);
+        web.setVisibility(VISIBLE);
+        final WebView target=web;
+        mesh.firstLoad(()->{ if(web==target) target.loadUrl(requested); });
     }
     boolean handle(int code,int result,Intent data) { return files.handle(code,result,data); }
     void back() {
@@ -180,10 +184,10 @@ final class StudioWindow extends FrameLayout {
             else host.moveTaskToBack(true);
         });
     }
-    void pause() { if(web!=null) web.onPause(); }
-    void resume() { if(web!=null) web.onResume(); }
+    void pause() { mesh.pause(); if(web!=null) web.onPause(); }
+    void resume() { mesh.resume(); if(web!=null) web.onResume(); }
     void destroy() {
-        files.destroy();
+        files.destroy(); mesh.close();
         if(web!=null) { removeView(web);web.destroy();web=null; }
     }
 }

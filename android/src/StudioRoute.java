@@ -58,6 +58,16 @@ final class StudioRoute {
         if(count==0 || (expected>=0 && expected!=count)) throw new IOException();
         return count;
     }
+    private static boolean mesh(String ip) {
+        if(ip==null || !ip.matches("100[.][0-9]{2,3}[.][0-9]{1,3}[.][0-9]{1,3}")) return false;
+        String[] parts=ip.split("[.]");
+        for(String v:parts) if((v.length()>1 && v.charAt(0)=='0') || Integer.parseInt(v)>255) return false;
+        int second=Integer.parseInt(parts[1]);
+        return second>=64 && second<128;
+    }
+    static boolean meshPair(String own,String gateway) {
+        return mesh(own) && mesh(gateway) && !own.equals(gateway);
+    }
     static int tempo(String message) {
         if (message==null || !message.matches("pads:[0-9]{2,3}")) return 0;
         int n=Integer.parseInt(message.substring(5));
