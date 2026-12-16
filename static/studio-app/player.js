@@ -1,3 +1,30 @@
+// ---- tempo map: base bpm with ramps (bars), the same integral the renderer uses ----
+export function tempoMap(base, ramps = []) {
+  const segs = []; let bpm = base; let beat = 0;
+  for (const r of ramps.slice().sort((a, b) => a.at_bar - b.at_bar)) {
+    const s = r.at_bar * 4; const len = Math.max(0, (r.over_bars || 0) * 4);
+    if (s > beat) segs.push({ from: beat, to: s, a: bpm, k: 0 });
+    if (len > 0) segs.push({ from: s, to: s + len, a: bpm, k: (r.to_bpm - bpm) / len });
+    bpm = r.to_bpm; beat = s + len;
+  }
+  segs.push({ from: beat, to: Infinity, a: bpm, k: 0 });
+  const sec = (x) => { let t = 0; for (const g of segs) { if (x <= g.from) break; const d = Math.min(x, g.to) - g.from; t += g.k === 0 ? 60 / g.a * d : 60 / g.k * Math.log((g.a + g.k * d) / g.a); } return t; };
+  // Match the live grid at the nearest audio frame. Searching for the
+  // last boundary at or before this frame keeps a seek on its chosen bar.
+  const secOfBar = bar => sec((bar-1)*4);
+  function barAt(seconds) {
+    const frame = Math.round(seconds*44100);
+    let lo=1, hi=1025;
+    while (lo<hi) {
+      const m=Math.ceil((lo+hi)/2);
+      if (Math.round(secOfBar(m)*44100)<=frame) lo=m;
+      else hi=m-1;
+    }
+    return lo;
+  }
+  return {secOfBar,barAt};
+}
+
 // EMPI Studio. The public catalog streams the published MP3. Private
 // projects feed short, synchronized pages to the same Rust mixer.
 import { StudioEngine } from './engine/engine.js';
@@ -20,7 +47,7 @@ export function region(table, page) {
   return { from, bytes:sizes.reduce((x,y) => x+y,0), sizes, skip:first-start, length };
 }
 
-async function decodeAAC(data, r) {
+export async function decodeAAC(data, r) {
   if (data.byteLength !== r.bytes) throw Error('Short audio response');
   const left = new Float32Array(r.length), right = new Float32Array(r.length);
   let packets = 0, failure;

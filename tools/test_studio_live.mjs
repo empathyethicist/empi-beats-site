@@ -1,0 +1,137 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {Monitor,barAt,newest,unpack} from '../static/studio-app/monitor.js';
+import {tempoMap} from '../static/studio-app/player.js';
+import {action,freshBeat,activeJam} from '../static/studio-app/live.js';
+
+test('Bar boundaries round-trip at the same audio frame through project handoff, steps and tempo ramps',()=>{
+  for(const bpm of [60,72.9,91,120,144,161.4,211]) {
+    for(const ramps of [[],[{at_bar:6,over_bars:9,to_bpm:90},{at_bar:18,to_bpm:86}]]) {
+      const tempo=tempoMap(bpm,ramps);
+      const ends=Array.from({length:512},(_,i)=>Math.round(44100*tempo.secOfBar(i+2)));
+      for(let bar=1;bar<=512;bar++) {
+        const at=tempo.secOfBar(bar),frame=Math.round(44100*at);
+        assert.equal(tempo.barAt(at),bar);
+        assert.equal(tempo.barAt(frame/44100),bar);
+        assert.equal(barAt(ends,frame),bar);
+        if(bar>1) {
+          assert.equal(tempo.barAt(at-1/44100),bar-1);
+          assert.equal(barAt(ends,frame-1),bar-1);
+        }
+      }
+    }
+  }
+});
+
+test('Stale clocks, idle devices and unchanged legacy beats do not cause an automatic join',async t=>{
+  const signal={beat:{bar:12,beat:0,bpm:100}};
+  assert.equal(freshBeat(null),false);
+  assert.equal(freshBeat({running:true}),false);
+  assert.equal(freshBeat(signal),false);
+  assert.equal(freshBeat(signal,signal),false);
+  assert.equal(freshBeat({...signal,beat_age_ms:30000}),false);
+  assert.equal(freshBeat({...signal,beat_age_ms:-1}),false);
+  assert.equal(freshBeat({...signal,beat_age_ms:350}),true);
+  assert.equal(freshBeat(signal,{beat:{...signal.beat,beat:3}}),true);
+  const calls=[];
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{calls.push([url,opts.method]);return Response.json({...signal,beat_age_ms:65});});
+  assert.equal(await activeJam(),true);
+  assert.deepEqual(calls,[['/api/jam',undefined]]);
+  assert.match(action({phase:'measuring',lane:'bass'}),/bass/);
+});
+
+test('A page carries the actual AAC packet sizes, priming and final sample count',()=>{
+  const bytes=new Uint8Array(8+8*3);
+  const head=new DataView(bytes.buffer);
+  head.setUint32(0,1,true);head.setUint32(4,1495,true);
+  for(const i of [0,1,2])bytes.set([255,241,80,128,1,31,252,10+i],8+i*8);
+  const p=unpack(bytes.buffer);
+  assert.deepEqual([...new Uint8Array(p.data)],[10,11,12]);
+  assert.deepEqual(p.r,{bytes:3,sizes:[1,1,1],length:1495,skip:1});
+  assert.throws(()=>unpack(bytes.slice(0,-1).buffer));
+  head.setUint32(0,0,true);assert.throws(()=>unpack(bytes.buffer));
+});
+
+const take=()=>({id:'a',kept:1,revisions:['rough','mix1','mix2','master'],phase:'mixing',
+  score:{ends:[44100,88200,132300,176400]},
+  audio:{rough:{frames:176400,pages:3,finished:true},mix1:{pages:2,frames:131072},mix2:{pages:1,frames:65536},master:{pages:0}}});
+function fixture() {
+  const m=new Monitor(()=>{},()=>{});
+  const nodes=[];
+  m.ctx={currentTime:0,state:'running',resume:async()=>{},destination:{},createBufferSource(){
+    const n={connect:x=>x,disconnect(){},start(...args){n.schedule=args;},stop(at){n.stopped=at;}};
+    nodes.push(n);
+    return n;
+  }};
+  m.read=async()=>({sampleRate:44100,length:65536});
+  m.update(take());
+  return {m,nodes};
+}
+
+test('Opening a take is silent, selects the kept mix and never plays an old page after a seek',async()=>{
+  const {m,nodes}=fixture();
+  assert.equal(m.playing,false);
+  assert.equal(newest(m.take),'mix1');
+  m.take.audio.master.pages=2;
+  assert.equal(newest(m.take),'master');
+  m.take.audio.master.error=true;
+  assert.equal(newest(m.take),'mix1');
+  let deliver;
+  m.read=()=>new Promise(resolve=>{deliver=resolve;});
+  m.play();
+  const old=m.abort;
+  m.stop();
+  deliver({sampleRate:44100,length:65536});
+  await new Promise(r=>setImmediate(r));
+  assert.equal(old.signal.aborted,true);
+  assert.equal(nodes.length,0);
+  m.seek(88200);
+  assert.equal(m.bar,3);
+  m.update({...take(),id:'next'});
+  assert.equal(m.position(),0);
+});
+
+test('A live comparison cuts at a scheduled beat, plays both bars and continues from the exact next frame',()=>{
+  const {m,nodes}=fixture();
+  m.clock={at:0,start:0};m.playing=true;m.until=75000;
+  m.ctx.currentTime=.4;
+  m.abort=new AbortController();
+  const original=m.ctx.createBufferSource();m.sources.add(original);
+  const change={key:'c',bar:3,frames:44100,db:2,lane:'bass'};
+  m.take.changes=[change];
+  m.offer={change,buffer:{length:88200}};
+  m.wake=()=>{};
+  assert.ok(m.schedule());
+  const preview=nodes[1];
+  assert.deepEqual(preview.schedule,[1]);
+  assert.equal(original.stopped,1);
+  assert.equal(m.comparison.phase,'next');
+  m.ctx.currentTime=1.4;
+  assert.equal(m.comparison.phase,'before');assert.equal(m.bar,3);
+  m.ctx.currentTime=2.6;
+  assert.equal(m.comparison.phase,'after');assert.equal(m.bar,3);
+  m.ctx.currentTime=3;
+  preview.onended();
+  assert.equal(m.comparison,null);
+  assert.equal(m.position(),44100);
+  assert.equal(m.bar,2);
+  assert.ok(m.playing);
+  m.stop();
+});
+
+test('Loss of a change or an interruption stops its sound. A deliberately paused listener stays paused',()=>{
+  const {m,nodes}=fixture();
+  const change={key:'other',bar:1,frames:44100};
+  m.frame=88200;
+  m.take.changes=[change];
+  m.offer={change,buffer:{length:88200}};
+  assert.ok(m.schedule());
+  nodes[0].onended();
+  assert.equal(m.playing,false);
+  assert.equal(m.frame,88200);
+  m.offer={change,buffer:{length:88200}};
+  m.schedule();
+  m.update({...take(),changes:[]});
+  assert.equal(m.playing,false);
+  assert.equal(m.frame,88200);
+});

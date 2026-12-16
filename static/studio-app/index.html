@@ -25,6 +25,7 @@
 <main id="main" class="studio" aria-busy="true">
   <noscript><p class="state">The Studio needs JavaScript to play and record your notes.</p></noscript>
 
+  <button id="rejoin" class="pill" type="button" hidden aria-haspopup="dialog">Watch EMPI</button>
   <section class="head" aria-labelledby="title">
     <h1 id="title" class="title"><span class="skeleton">Loading the studio</span></h1>
     <dl class="facts" id="facts"></dl>
@@ -119,6 +120,48 @@
   <p class="form-state" id="export-status" role="status"></p>
 </dialog>
 
+<dialog id="live" class="sheet live" aria-labelledby="live-title">
+  <div class="live-wrap">
+    <div class="sheet-head">
+      <a class="mark" href="https://empibeats.com/" rel="home noreferrer" aria-label="EMPI Beats home"><img class="avatar" src="img/empi-neutral.png" alt="" width="40" height="40"><span class="mark-text">EMPI’s Studio</span></a>
+      <button type="button" class="pill" id="live-asks">EMPI Asks</button>
+      <button type="button" class="pill" data-close>Close</button>
+    </div>
+    <div class="live-head">
+      <p class="live-meta"><strong id="live-state"></strong><span id="live-facts"></span></p>
+      <h2 id="live-title" aria-live="polite">EMPI’s Studio</h2>
+      <p class="live-detail" id="live-detail"></p>
+      <button class="pill" type="button" id="live-next" hidden>Join new take</button>
+    </div>
+    <div class="live-grid" id="live-grid">
+      <div id="live-sections" aria-hidden="true"></div>
+      <div id="live-lanes" role="group" aria-label="Select a part and a bar"></div>
+      <div class="live-track" aria-hidden="true"><div id="live-ready"></div><div id="live-head"></div></div>
+    </div>
+    <div class="live-key"><span>Score</span><span>Sound</span><span id="live-change" hidden>Changed</span><span id="live-progress"></span></div>
+    <div class="live-position"><output for="live-bar" id="live-where"></output><input type="range" id="live-bar" min="1" value="1" aria-label="Go to bar"></div>
+    <p class="live-feedback" id="live-feedback" role="status"></p>
+    <div class="live-controls">
+      <button class="t-play" type="button" id="live-play" aria-label="Play as EMPI works" aria-pressed="false">
+        <svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="currentColor"><path d="M6 3 21 12 6 21Z"/></svg>
+      </button>
+      <label class="live-monitor"><span id="live-heard">Listen</span><select id="live-mix" aria-label="Listen to version"><option value="auto">Follow EMPI</option></select></label>
+      <button id="live-open-note" class="pill" type="button">Note</button>
+    </div>
+    <form id="live-note" hidden>
+      <label for="live-text" id="live-target"></label>
+      <textarea id="live-text" name="text" rows="2" required maxlength="500" placeholder="What do you hear here?"></textarea>
+      <div class="live-actions"><button class="pill" type="button" id="live-cancel">Cancel</button><button type="submit" class="btn-primary">Tell EMPI</button></div>
+    </form>
+    <ol class="live-receipts" id="live-receipts"></ol>
+    <div class="live-actions">
+      <button class="pill" type="button" id="live-share" hidden></button>
+      <button class="pill" type="button" id="live-open-project" hidden>Open project</button>
+    </div>
+    <details class="live-history"><summary>Session history</summary><ol id="live-events"></ol></details>
+  </div>
+</dialog>
+
 <dialog id="jam" class="sheet" aria-labelledby="jam-h">
   <div class="sheet-head"><h2 id="jam-h">Jam with EMPI</h2><button class="pill" type="button" data-close>Close</button></div>
   <p class="form-state" id="jam-state" aria-live="polite">Connecting to EMPI’s performance node.</p>
@@ -139,6 +182,7 @@
     <button class="pill" type="button" id="jam-auto" aria-pressed="true">EMPI moves through the song</button>
     <button class="pill" type="button" id="jam-stop">Stop EMPI</button>
   </div>
+  <button type="button" class="pill" id="jam-asks">EMPI Asks</button>
   <h3 class="jam-h">EMPI’s role</h3>
   <div class="pick" id="jam-roles" role="group" aria-label="EMPI’s role"></div>
   <h3 class="jam-h">Go to</h3>
