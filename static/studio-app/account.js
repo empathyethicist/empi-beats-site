@@ -75,7 +75,8 @@ async function confirm() {
     if (!credential || request.signal.aborted) return;
     const result = await service('finish',{tx,response:serialize(credential)});
     try { localStorage.setItem('empi-has-passkey','1'); } catch { /* optional hint */ }
-    const focus = params.get('focus') === 'latest' ? '&focus=latest' : '';
+    const target = params.get('focus');
+    const focus = /^[a-f0-9]{32}$/.test(target) ? '&focus='+target : '';
     location.replace(result.account.role==='founder' && !register ? home+focus : path);
   } catch (e) {
     if (request.signal.aborted) return;
@@ -100,6 +101,24 @@ function add() {
   show('add','Your EMPI Beats passkey','Next time, use your fingerprint, face or screen lock to sign in.','Create passkey');
 }
 
+async function musicAlerts() {
+  const control = $('telegram');
+  function reflect({available,enabled}) {
+    control.hidden = !available;
+    control.setAttribute('aria-pressed',String(enabled));
+    control.textContent = 'Telegram alerts · '+(enabled ? 'On' : 'Off');
+  }
+  try { reflect(await service('telegram')); } catch { return; }
+  control.onclick = async () => {
+    control.disabled = true;
+    try { reflect(await service('telegram',{enabled:control.getAttribute('aria-pressed')!=='true'})); }
+    catch {
+      try { reflect(await service('telegram')); }
+      catch { control.textContent='Check connection'; }
+    } finally { control.disabled = false; }
+  };
+}
+
 async function connect() {
   if (!site) return null;
   $('enter').addEventListener('click',confirm);
@@ -122,6 +141,7 @@ async function connect() {
     $('signout').hidden = false;
     $('add-passkey').hidden = profile.role!=='founder';
     $('signout').textContent = 'Sign out · '+profile.name;
+    if (profile.role==='founder') musicAlerts();
     if (profile.role==='founder' && params.get('enroll')==='1') add();
   }
   return profile;

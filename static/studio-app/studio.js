@@ -607,6 +607,8 @@ import { accounts } from './account.js';
   function stopTour() { if (feedTour) feedTour.stop(); feedTour = null; }
   // Two kinds of asks share the feed: blind taste (pairs) and samples to approve; the filter shows one kind or both.
   const askGroup = (a) => (a.kind === 'sample_approval' ? 'samples' : 'taste');
+  let focusKey = new URLSearchParams(location.search).get('focus');
+  if (!/^[a-f0-9]{32}$/.test(focusKey)) focusKey = null;
   let askItems = []; let askFilter = 'all';
   try { askFilter = localStorage.getItem('empi-ask-filter') || 'all'; } catch (_) { /* no storage */ }
   function askCounts() {
@@ -661,7 +663,8 @@ import { accounts } from './account.js';
     const request = ++feedRequest;
     try {
       const active = $('#asks').open;
-      const [data,guide,report] = await Promise.all([api('/api/asks'),
+      const focus = active && focusKey;
+      const [data,guide,report] = await Promise.all([api('/api/asks'+(focus ? '?focus='+focus : '')),
         active && api('/api/sample-guidelines').catch(()=>null),
         active && api('/api/producer-calibration').catch(()=>null)]);
       if (feedRequest !== request) return;
@@ -669,6 +672,8 @@ import { accounts } from './account.js';
       cuts = data.cue_seconds === 8;
       askCounts();
       if (!active || !$('#asks').open) return;
+      $('#asks-h').textContent = focus && !data.focused ? 'Already answered or closed' : 'EMPI Asks';
+      if (focus) { askFilter = 'all'; focusKey = null; }
       guidelines = guide;
       calibration = report;
       renderAsks();
