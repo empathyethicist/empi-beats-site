@@ -738,6 +738,11 @@ body::after {
   white-space: nowrap;
 }
 
+@media (max-width: 620px) {
+  .activity-list li { flex-wrap: wrap; row-gap: .25rem; }
+  .activity-list a { flex: 1 1 8em; overflow-wrap: anywhere; }
+}
+
 /* Links */
 .link-map {
   margin-top: 2rem;
