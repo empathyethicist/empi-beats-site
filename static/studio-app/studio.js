@@ -163,6 +163,12 @@ import { liveStudio, activeJam, freshBeat } from './live.js';
     if (!p.lanes.length) { list.append(el('li', { class: 'empty', text: 'This project has no separate lanes; the full mix plays.' })); return; }
     for (const l of LANES) {
       const lane = byLane[l]; if (!lane) continue;
+      if (lane.silent===true) {
+        const head=el('div',{class:'mt-head'},el('span',{class:'mt-name'},el('i',{class:'lane-sw'}),LANE_NAME[l]));
+        const track=el('div',{class:'mt-track'},el('span',{class:'rest-label',text:'No audio in this take'}));
+        list.append(el('li',{class:'mt-row','data-rest':'','data-lane':l,style:'--lane:var(--lane-'+l+')'},head,track));
+        continue;
+      }
       const m = el('button', { type: 'button', class: 'tog', 'aria-pressed': 'false', 'aria-label': `Mute ${LANE_NAME[l]}`, text: 'M' });
       const s = el('button', { type: 'button', class: 'tog', 'aria-pressed': 'false', 'aria-label': `Solo ${LANE_NAME[l]}`, text: 'S' });
       m.addEventListener('click', () => { toggle(S.mute, l); m.setAttribute('aria-pressed', String(S.mute.has(l))); updateMode(); });
@@ -360,7 +366,7 @@ import { liveStudio, activeJam, freshBeat } from './live.js';
     if (S.playing) S.player.select(selectedNames()); else tick(true);
   }
   function selectedNames() {
-    return lanesMode() ? S.project.lanes.map((v) => v.lane).filter(audible) : ['master'];
+    return lanesMode() ? S.player.names.filter(l=>l!=='master' && audible(l)) : ['master'];
   }
   function now() { return S.playing && S.player?.playing ? S.player.seconds : S.pos; }
   function loopRange(t) {

@@ -126,3 +126,13 @@ test('a cold launch loads the controls together and waits for the listener role'
     assert.ok(js.indexOf("document.getElementById(id).disabled = false")>js.indexOf('await accounts.connect()'));
   }
 });
+
+test('only confirmed silent parts skip solo controls, the mixer and audio requests',()=>{
+  const lanes=[{lane:'kick'},{lane:'snare',silent:true},{lane:'lead',env:[0,0]}];
+  const p=new StudioPlayer({lanes},()=>{},()=>{});
+  assert.deepEqual(p.names,['master','kick','lead']);
+  assert.equal(lanes.length,3);
+  const js=source('studio.js');
+  assert.match(js,/if \(lane\.silent===true\)[^]*No audio in this take[^]*continue;/);
+  assert.match(js,/S\.player\.names\.filter\(l=>l!=='master' && audible\(l\)\)/);
+});

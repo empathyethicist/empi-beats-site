@@ -88,7 +88,7 @@ async function read(url, signal, headers) {
 export class StudioPlayer {
   constructor(project, notify, fail) {
     this.p = project;
-    this.names = ['master', ...project.lanes.map((v) => v.lane)];
+    this.names = ['master', ...project.lanes.filter(v=>v.silent!==true).map((v) => v.lane)];
     this.tables = new Map();
     this.indexing = new Map();
     this.generation = 0;
