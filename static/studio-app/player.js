@@ -92,7 +92,8 @@ export class StudioPlayer {
     if (this.p.recording) {
       const a = this.audio = new Audio();
       a.preload = 'none';
-      a.src = '/audio/'+this.p.id+'.mp3';
+      a.crossOrigin = 'anonymous';
+      a.src = 'https://empibeats.com/audio/'+this.p.id+'.mp3';
       a.onwaiting = () => this.status(true);
       a.onplaying = () => this.status(false);
       a.onended = () => { this.time = a.duration; };

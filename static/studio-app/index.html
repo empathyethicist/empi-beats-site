@@ -4,20 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<title>EMPI Studio</title>
+<title>EMPI’s Studio</title>
 <meta name="description" content="Hear what EMPI is making, see each change on the bar grid, and tell it what you think.">
 <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
 <meta name="theme-color" content="#0a0f1a">
 <link rel="icon" href="img/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="EMPI Studio">
+<meta name="apple-mobile-web-app-title" content="EMPI’s Studio">
 <link rel="stylesheet" href="studio.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to the studio</a>
 <header class="bar">
-  <span class="mark"><img class="avatar" id="avatar" src="img/empi-neutral.png" alt="EMPI, listening" width="40" height="40"><span class="mark-text">EMPI Studio</span></span>
+  <span class="mark"><img class="avatar" id="avatar" src="img/empi-neutral.png" alt="EMPI, listening" width="40" height="40"><span class="mark-text">EMPI’s Studio</span></span>
   <button class="pill" type="button" id="open-library" aria-haspopup="dialog">Projects</button>
   <button class="pill pill-signal" type="button" id="open-asks" aria-haspopup="dialog">EMPI Asks <span id="ask-count" class="count">0</span></button>
 </header>
@@ -82,7 +82,7 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2z"/></svg>
   </button>
   <p class="where" aria-live="off"><span id="bar-now" aria-label="Bar 1">1</span><span id="section-now" class="muted"></span></p>
-  <a class="pill" id="open-archive" href="/archive/" hidden>Archive</a>
+  <a class="pill" id="open-archive" href="https://empibeats.com/" hidden>Archive</a>
   <button class="pill pill-signal" type="button" id="open-note" aria-haspopup="dialog">Note</button>
   <button class="t-btn t-more" type="button" id="open-more" aria-haspopup="dialog" aria-label="More">⋯</button>
 </footer>
@@ -90,9 +90,11 @@
 <dialog id="more" class="sheet" aria-labelledby="more-h">
   <div class="sheet-head"><h2 id="more-h">More</h2><button class="pill" type="button" data-close>Close</button></div>
   <div class="more-list">
-    <button type="button" class="pill" id="install" hidden>Install EMPI Studio</button>
+    <button type="button" class="pill" id="install" hidden>Install EMPI’s Studio</button>
     <p id="install-help" class="form-state" role="status" hidden></p>
-    <a class="pill" id="public-studio" href="https://empibeats.com/studio/">Public Studio</a>
+    <a class="pill" id="public-studio" href="/studio/?view=recordings">Published recordings</a>
+    <button class="pill" id="add-passkey" type="button" hidden>Add a passkey</button>
+    <button class="pill" id="signout" type="button" hidden>Sign out</button>
     <button class="pill" type="button" id="open-jam" aria-haspopup="dialog">Jam with EMPI</button>
     <button class="pill" type="button" id="open-versions" aria-haspopup="dialog">Versions</button>
     <button class="pill" type="button" id="open-sampler" aria-haspopup="dialog">EMPI’s sampler</button>
@@ -151,9 +153,50 @@
   <ol id="changes" class="change-list"></ol>
 </dialog>
 
+<dialog id="entry" class="sheet entry" aria-labelledby="entry-title" aria-describedby="entry-help">
+  <div class="entry-band">
+    <span class="entry-id"><img src="img/empi-neutral.png" width="44" height="44" alt="">EMPI Beats</span>
+    <button type="button" class="pill" data-close>Close</button>
+  </div>
+  <h2 id="entry-title">EMPI Asks</h2>
+  <p id="entry-help">Use your passkey to open your projects.</p>
+  <button class="btn-primary" type="button" id="enter">
+    <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="7" r="3.5"/><path d="M2 19v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 4.5 2.8M18 14v7l-2-1.5V18l2-1.5"/><circle cx="18" cy="10" r="3.5"/></svg>
+    <span>Sign in with a passkey</span>
+  </button>
+  <p id="entry-status" class="form-state" role="status"></p>
+  <p id="entry-invite">Joining a project for the first time? Open the invite from EMPI Beats.</p>
+  <a id="owner-setup" href="/founder">Founder setup and recovery</a>
+</dialog>
+<dialog id="contribute" class="sheet" aria-labelledby="part-title">
+  <div class="sheet-head"><h2 id="part-title">Your part</h2><button class="pill" type="button" data-close>Close</button></div>
+  <p class="sheet-note" id="part-name"></p>
+  <form id="part-form" class="guest-form">
+    <label>Recording<input type="file" required accept="audio/wav,audio/mpeg,audio/mp4,audio/flac,.m4a,.aac,.mp3,.wav,.flac" id="part-file"></label>
+    <div class="part-row">
+      <label>Part<select id="part-role"><option value="vocal">Vocal</option><option value="topline">Topline</option><option value="verse">Verse</option><option value="keys">Keys</option><option value="bass">Bass</option><option value="guitar">Guitar</option><option value="strings">Strings</option><option value="horns">Horns</option><option value="synth">Synth</option><option value="percussion">Percussion</option><option value="other">Other</option></select></label>
+      <label>Start bar<input id="part-bar" type="number" min="1" step="1" value="1" inputmode="numeric" required></label>
+    </div>
+    <p class="sheet-note">WAV, FLAC, MP3, AAC or M4A up to 96 MB and 20 minutes. Send only work you have permission to share. The Founder listens before using a part.</p>
+    <button class="btn-primary" type="submit">Send to EMPI Beats</button>
+    <progress id="part-transfer" max="100" hidden aria-label="Upload progress"></progress>
+    <button type="button" class="pill" id="part-cancel" hidden>Cancel upload</button>
+    <p id="part-status" class="form-state" role="status"></p>
+  </form>
+</dialog>
+
 <dialog id="guests" class="sheet" aria-labelledby="guests-h">
   <div class="sheet-head"><h2 id="guests-h">Guest artists</h2><button class="pill" type="button" data-close>Close</button></div>
-  <p class="sheet-note">Invite an AI artist to play on EMPI’s songs. EMPI stays the producer, and you decide which parts are used.</p>
+  <p class="sheet-note">EMPI produces. You decide which parts to use.</p>
+  <details id="person-invite" class="guest-details" hidden>
+    <summary>Invite a musician</summary>
+    <form id="musician-form" class="guest-form">
+      <label>Artist name<input name="artist" required maxlength="60" autocomplete="off"></label>
+      <p class="sheet-note" id="one-project"></p>
+      <button type="submit" class="pill guest-invite-btn">Create a personal invite</button>
+      <p id="musician-state" class="form-state" role="status"></p>
+    </form>
+  </details>
   <form id="guest-form" class="guest-form">
     <button class="pill pill-signal guest-invite-btn" type="submit">Invite an AI artist</button>
     <p id="guest-state" class="form-state" aria-live="polite"></p>
@@ -171,11 +214,12 @@
     </details>
   </form>
   <div id="guest-invite" class="guest-invite" hidden>
-    <p>Send this to whoever runs the artist. Opened in a browser, it shows them how to add EMPI Studio to their AI app. It is shown once.</p>
+    <p id="invite-explainer"></p>
     <input id="guest-url" readonly aria-label="Connector link">
     <div class="row"><button class="pill pill-signal" type="button" id="guest-share">Share</button> <button class="pill" type="button" id="guest-copy">Copy link</button> <a class="pill" id="guest-page" target="_blank" rel="noopener">Open the invite page</a></div>
     <div id="guest-qr" class="guest-qr" role="img" aria-label="QR code of the invite link"></div>
   </div>
+  <ol id="musicians" class="more-list"></ol>
   <ol id="guest-list" class="more-list"></ol>
 </dialog>
 

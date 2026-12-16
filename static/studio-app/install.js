@@ -39,7 +39,7 @@
       (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     help.textContent = apple ? 'In Safari, tap Share, then Add to Home Screen and Add.'
       : /Android/.test(navigator.userAgent) ? 'In Chrome, open the ⋮ menu, tap Add to Home screen, then Install.'
-      : 'Open the browser menu and choose Install EMPI Studio. If you already installed it, open it from your apps.';
+      : 'Open the browser menu and choose Install EMPI’s Studio. If you already installed it, open it from your apps.';
     help.hidden = false;
   });
 })();

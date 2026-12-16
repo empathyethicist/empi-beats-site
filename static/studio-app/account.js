@@ -1,0 +1,217 @@
+// EMPI Beats is the relying party. The browser owns the credential.
+// Invites arrive in the fragment and leave the address bar immediately.
+const $ = (id) => document.getElementById(id);
+const site = document.documentElement.hasAttribute('data-listening');
+const params = new URLSearchParams(location.search);
+const path = '/studio/';
+const home = path+'?view=asks';
+const inviteHash = new URLSearchParams(location.hash.slice(1));
+let invite = inviteHash.get('invite');
+if (invite) history.replaceState(null,'',path);
+let profile, mode, pending, controller, humanLink = false;
+
+async function service(action,data) {
+  const r = await fetch('/account/'+action,{redirect:'error',cache:'no-store',...(data ? {
+    method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data),
+  }:{})});
+  if (!r.ok || !r.headers.get('content-type')?.startsWith('application/json')) throw Error('unavailable');
+  return r.json();
+}
+
+export const bytes = (s) => Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+const urlSafe = (value) => value && btoa(Array.from(new Uint8Array(value),x=>String.fromCharCode(x)).join(''))
+  .replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+export function credentialOptions(value,register) {
+  const native = register ? PublicKeyCredential.parseCreationOptionsFromJSON : PublicKeyCredential.parseRequestOptionsFromJSON;
+  if (native) return native.call(PublicKeyCredential,value);
+  const out = {...value,challenge:bytes(value.challenge)};
+  if (value.user) out.user = {...value.user,id:bytes(value.user.id)};
+  for (const field of ['excludeCredentials','allowCredentials']) {
+    if (value[field]) out[field] = value[field].map((c)=>({...c,id:bytes(c.id)}));
+  }
+  return out;
+}
+function serialize(credential) {
+  if (credential.toJSON) return credential.toJSON();
+  const r = credential.response;
+  const response = {clientDataJSON:urlSafe(r.clientDataJSON)};
+  for (const k of ['attestationObject','authenticatorData','signature','userHandle']) if (r[k]) response[k]=urlSafe(r[k]);
+  return {id:credential.id,rawId:urlSafe(credential.rawId),type:credential.type,response,
+    clientExtensionResults:credential.getClientExtensionResults()};
+}
+
+function show(kind,title,help,button) {
+  mode = kind;
+  $('entry-title').textContent = title;
+  $('entry-help').textContent = help;
+  $('entry-status').textContent = '';
+  $('enter').hidden = !button;
+  $('enter').querySelector('span').textContent = button || '';
+  $('entry-invite').hidden = $('owner-setup').hidden = kind !== 'signin';
+  if (!$('entry').open) $('entry').showModal();
+}
+
+async function confirm() {
+  if (pending || !mode) return;
+  const register = mode !== 'signin';
+  const state = $('entry-status');
+  if (!window.PublicKeyCredential || !navigator.credentials) {
+    state.textContent = 'Open this page in your phone’s browser to use passkeys.';
+    return;
+  }
+  if (mode === 'fresh') {
+    location.assign('/founder');
+    return;
+  }
+  const request = new AbortController();
+  controller = request;
+  pending = true;
+  $('enter').disabled = true;
+  try {
+    const {options,tx} = await service('begin',{action:register?'register':'signin',invite:mode==='invite'?invite:undefined});
+    if (request.signal.aborted) return;
+    const publicKey = credentialOptions(options,register);
+    const credential = await navigator.credentials[register?'create':'get']({publicKey,signal:request.signal});
+    if (!credential || request.signal.aborted) return;
+    const result = await service('finish',{tx,response:serialize(credential)});
+    try { localStorage.setItem('empi-has-passkey','1'); } catch { /* optional hint */ }
+    const focus = params.get('focus') === 'latest' ? '&focus=latest' : '';
+    location.replace(result.account.role==='founder' && !register ? home+focus : path);
+  } catch (e) {
+    if (request.signal.aborted) return;
+    if (e.name === 'NotAllowedError' || e.name === 'AbortError') state.textContent = 'Cancelled. You can try again.';
+    else if (e.name === 'InvalidStateError') signin();
+    else if (mode === 'invite') state.textContent = 'This invite may have expired. Ask for a new one.';
+    else if (mode === 'add' && profile?.role==='founder') {
+      show('fresh','Confirm your identity','Sign in again to add a passkey.','Continue');
+    } else state.textContent = 'Couldn’t confirm your passkey. Check your connection and try again.';
+  } finally {
+    pending = false;
+    controller = null;
+    $('enter').disabled = false;
+  }
+}
+function signin(tap=false) {
+  if (profile) { location.assign(profile.role==='founder' ? home : path); return; }
+  show('signin','EMPI Asks','Sign in to open your projects and hear what’s waiting.','Sign in with a passkey');
+  try { if (tap && localStorage.getItem('empi-has-passkey')==='1') confirm(); } catch { /* the button stays available */ }
+}
+function add() {
+  show('add','Your EMPI Beats passkey','Next time, use your fingerprint, face or screen lock to sign in.','Create passkey');
+}
+
+async function connect() {
+  if (!site) return null;
+  $('enter').addEventListener('click',confirm);
+  $('entry').addEventListener('close',()=>{ controller?.abort(); invite = null; });
+  $('signout').onclick = async () => {
+    try { await service('signout',{}); location.replace(path); }
+    catch { $('signout').textContent='Try signing out again'; }
+  };
+  $('add-passkey').onclick = () => { $('more').close(); add(); };
+  if (invite) {
+    try {
+      const data = await service('welcome',{invite});
+      show('invite','Welcome, '+data.name,'Join “'+data.title+'” with a passkey for EMPI Beats.','Create passkey');
+    } catch { show('expired','Invite unavailable','If you’ve joined already, open EMPI Asks to sign in. Otherwise, ask for a fresh invite.'); }
+    return null;
+  }
+  try { ({account:profile}=await service('session')); }
+  catch { return null; }
+  if (profile) {
+    $('signout').hidden = false;
+    $('add-passkey').hidden = profile.role!=='founder';
+    $('signout').textContent = 'Sign out · '+profile.name;
+    if (profile.role==='founder' && params.get('enroll')==='1') add();
+  }
+  return profile;
+}
+
+async function roster() {
+  if (profile?.role !== 'founder') return;
+  const list = $('musicians');
+  list.replaceChildren();
+  try {
+    const {artists} = await service('artists');
+    for (const artist of artists) {
+      const row = document.createElement('li'), label = document.createElement('span');
+      label.textContent = artist.name+' · '+(artist.joined?'Joined':artist.expires>Date.now()?'Invited':'Invite expired');
+      const remove = document.createElement('button');
+      remove.type='button'; remove.className='pill'; remove.textContent='Remove';
+      remove.onclick = async () => {
+        if (remove.textContent==='Remove') { remove.textContent='Confirm removal'; return; }
+        remove.disabled = true;
+        try { await service('revoke',{id:artist.id}); row.remove(); $('guest-invite').hidden=true; }
+        catch { remove.disabled = false; remove.textContent = 'Retry removal'; }
+      };
+      row.append(label,remove); list.append(row);
+    }
+  } catch { list.textContent = 'Couldn’t load musicians.'; }
+}
+
+function invitations(project,display) {
+  if (profile?.role !== 'founder' || !project) return;
+  $('person-invite').hidden = false;
+  $('one-project').textContent = 'Share just this project · '+project.title;
+  $('musician-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const form=e.target;
+    const artist = String(new FormData(form).get('artist')).trim();
+    if (!artist) return;
+    const button = form.querySelector('button');
+    button.disabled = true;
+    $('guest-invite').hidden = true;
+    try {
+      const result = await service('invite',{name:artist,project:project.id});
+      display(artist,result.url,true);
+      form.reset();
+      $('musician-state').textContent = 'Ready to share with '+artist+'.';
+      $('guest-invite').scrollIntoView({block:'nearest'});
+      roster();
+    } catch { $('musician-state').textContent = 'Couldn’t prepare an invite. Please try again.'; }
+    finally { button.disabled = false; }
+  };
+  roster();
+}
+
+function contribute(project) {
+  if (!project || profile?.role!=='artist') return;
+  $('part-name').textContent = profile.name+' · '+project.title;
+  const form = $('part-form'), state=$('part-status');
+  const progress=$('part-transfer'), cancel=$('part-cancel'), submit=form.querySelector('[type=submit]');
+  const length = (project.sections?.section_bars || 4)*(project.sections?.sections?.length || 0);
+  if (length) $('part-bar').max=String(length);
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const file = $('part-file').files[0];
+    if (!file || submit.disabled) return;
+    if (!file.size || file.size>96*1024*1024) {state.textContent='Choose a recording up to 96 MB.';return;}
+    const transfer = new XMLHttpRequest();
+    const params = new URLSearchParams({role:$('part-role').value,bar:$('part-bar').value});
+    transfer.open('POST','/account/recording?'+params);
+    transfer.setRequestHeader('Content-Type','application/octet-stream');
+    progress.hidden = cancel.hidden = false;
+    progress.value = 0;
+    submit.disabled = true;
+    state.textContent='Uploading your recording…';
+    transfer.upload.onprogress = (e) => {
+      if (e.lengthComputable) progress.value=100*e.loaded/e.total;
+      if (progress.value===100) {cancel.hidden=true;state.textContent='EMPI is preparing your part…';}
+    };
+    transfer.onload = () => {
+      if (transfer.status===200) { form.reset(); state.textContent='Sent. Your part is waiting for the Founder to listen.'; }
+      else state.textContent='Couldn’t send the part. Check the file and start bar, then try again.';
+    };
+    transfer.onerror=()=>{ state.textContent='Connection lost. Tap Send to retry.'; };
+    transfer.onabort=()=>{ state.textContent='Upload cancelled.'; };
+    transfer.onloadend=()=>{submit.disabled=false; progress.hidden=cancel.hidden=true;};
+    cancel.onclick = () => transfer.abort();
+    transfer.send(file);
+  };
+  $('contribute').showModal();
+}
+
+export const accounts = {connect,signin,invitations,contribute,
+  inviteType(person) {humanLink = person;},
+  isPersonal(){return humanLink;},
+};

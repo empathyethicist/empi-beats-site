@@ -1,17 +1,18 @@
 'use strict';
 import { StudioPlayer } from './player.js';
 import { tour } from './tour.js';
+import { accounts } from './account.js';
 // EMPI Studio — the Founder's room: hear a project, see what EMPI did on the bar grid, solo and
 // mute lanes, leave a note on a bar, answer EMPI's blind listens, open any project.
 (() => {
   const $ = (s, r = document) => r.querySelector(s);
-  const publicRoom = document.documentElement.hasAttribute('data-listening');
-  const listenUrl = 'https://studio.empibeats.com/studio/?view=asks';
+  const website = document.documentElement.hasAttribute('data-listening');
+  let publicRoom = website, artist = false;
   const clock = (seconds)  => Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0');
   const LANES = ['kick', 'snare', 'hats', 'bass', 'music', 'chords', 'lead'];
   const LANE_NAME = { master:'Stereo', kick: 'Kick', snare: 'Snare', hats: 'Hats', bass: 'Bass', music: 'Music', chords: 'Chords', lead: 'Lead' };
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const api = async (p, init) => { const r = await fetch(p, init); const j = await r.json().catch(() => ({})); if (!r.ok || j.ok === false) throw new Error(j.error || `HTTP ${r.status}`); return j; };
+  const api = async (p, init) => { const r = await fetch(p, init); if (r.status===401 && website) { location.replace('/studio/?view=asks'); throw Error('Sign in again'); } const j = await r.json().catch(() => ({})); if (!r.ok || j.ok === false) throw new Error(j.error || `HTTP ${r.status}`); return j; };
   const el = (tag, attrs = {}, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'text') n.textContent = v; else if (v === true) n.setAttribute(k, ''); else if (v != null && v !== false) n.setAttribute(k, v); } n.append(...kids); return n; };
 
   // ---- tempo map: base bpm with ramps (bars), the same integral the renderer uses ----
@@ -113,7 +114,7 @@ import { tour } from './tour.js';
           S.sections.push({kind:clock(t),start:t+1,bars:span});
           if (span !== step) break;
         }
-        $('#track-story').href = '/music/'+id+'/';
+        $('#track-story').href = 'https://empibeats.com/music/'+id+'/';
         const index = S.library.findIndex((r) => r.id === id);
         $('#next-up').replaceChildren(...[...S.library.slice(index+1),...S.library.slice(0,index)].slice(0,3).map(recordingButton));
         try { localStorage.setItem('empi-last-recording',id); } catch { /* browser storage disabled */ }
@@ -121,7 +122,7 @@ import { tour } from './tour.js';
       S.player = new StudioPlayer(p, (waiting) => { if (ticket === S.opening) status(waiting ? 'Buffering…' : ''); },
         (message) => { if (ticket === S.opening) { stop(); status(message); } });
       renderHead(p); renderStrip(p); renderLanes(p); monitor(p);
-      if (!publicRoom) { renderChanges(p); loadNotes(id); buildNoteLanes(); }
+      if (!publicRoom && !artist) { renderChanges(p); loadNotes(id); buildNoteLanes(); }
       $('#play').disabled = false; $('#mt').scrollLeft = 0;
       updateMode(); tick(true);
     } catch (e) {
@@ -138,7 +139,7 @@ import { tour } from './tour.js';
       [['Format',p.lanes.length ? p.lanes.length+' stems' : 'Stereo mix'],['Tempo', ramps.length ? `${p.bpm} to ${ramps[ramps.length - 1].to_bpm} BPM` : `${p.bpm} BPM`], ['Made', new Date(p.made_at).toLocaleDateString([], { dateStyle: 'medium' })]];
     if (p.producer && p.producer.aggregate != null) facts.push(['Producer', p.producer.aggregate.toFixed(2)]);
     const flags = (p.ear && p.ear.flags) || [];
-    if (!publicRoom) facts.push(['Ear', flags.length ? `${flags.length} note${flags.length > 1 ? 's' : ''}` : 'clean']);
+    if (!publicRoom && !artist) facts.push(['Ear', flags.length ? `${flags.length} note${flags.length > 1 ? 's' : ''}` : 'clean']);
     $('#facts').replaceChildren(...facts.map(([k, v]) => el('div', { class: k === 'Ear' && flags.length ? 'flag' : null, title: k === 'Ear' && flags.length ? flags.join('\n') : null }, el('dt', { text: k }), el('dd', { text: v }))));
   }
 
@@ -876,13 +877,18 @@ import { tour } from './tour.js';
   // Guest artists: invite an AI artist (an MCP connector link, shown once), see who plays, revoke.
   // The invite to hand over: share it (phone share sheet), copy it, open its page, or scan it.
   let inviteFor = '';
-  function showInvite(name, link) {
+  function showInvite(name, link,person=false) {
+    accounts.inviteType(person);
+    $('#invite-explainer').textContent = person ? 'This private link works once within 24 hours. Only send it to '+name+'.'
+      : 'Send this private link to the artist’s operator to connect their AI app.';
+    $('#guest-page').hidden = person;
+    $('#guest-url').setAttribute('aria-label',person?'Personal invite':'Connector link');
     inviteFor = name; $('#guest-url').value = link; $('#guest-page').href = link; $('#guest-copy').textContent = 'Copy link'; $('#guest-invite').hidden = false;
     $('#guest-share').hidden = !navigator.share;
     const box = $('#guest-qr'); box.replaceChildren();
     if (window.qrcode) { const q = qrcode(0, 'M'); q.addData(link); q.make(); box.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); }
   }
-  $('#guest-share').addEventListener('click', () => navigator.share({ title: 'Play with EMPI', text: `${inviteFor}, you’re invited to play on EMPI Beats songs. Open this link to add EMPI Studio to your AI app:`, url: $('#guest-url').value }).catch(() => {}));
+  $('#guest-share').addEventListener('click', () => navigator.share({ title: 'Play with EMPI', text: accounts.isPersonal() ? inviteFor+', join my project in EMPI’s Studio with your own passkey.' : inviteFor+', open this link to connect your AI artist to EMPI Beats.', url: $('#guest-url').value }).catch(() => {}));
   const ago = (iso) => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 2 ? 'just now' : m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
   async function loadGuests() {
     const list = $('#guest-list'); list.replaceChildren();
@@ -903,7 +909,7 @@ import { tour } from './tour.js';
       }
     } catch (e) { list.append(el('li', { text: `Could not load guests (${e.message}).` })); }
   }
-  $('#open-guests').addEventListener('click', () => { $('#more').close(); $('#guest-invite').hidden = true; loadGuests(); $('#guests').showModal(); });
+  $('#open-guests').addEventListener('click', () => { $('#more').close(); $('#guest-invite').hidden = true; accounts.invitations(S.project,showInvite); loadGuests(); $('#guests').showModal(); });
   $('#guest-form').addEventListener('submit', async (e) => {
     e.preventDefault(); const f = new FormData(e.target); const st = $('#guest-state');
     try {
@@ -917,7 +923,8 @@ import { tour } from './tour.js';
   for (const id of ['#mixer', '#zoom']) $(id).addEventListener('click', () => $('#more').close());
   $('#open-asks').addEventListener('click', () => {
     stop();
-    if (publicRoom) { location.assign(listenUrl); return; }
+    if (publicRoom) { accounts.signin(true); return; }
+    if (artist) { accounts.contribute(S.project); return; }
     $('#asks').showModal(); loadAsks();
   });
   $('#asks').addEventListener('close', () => {
@@ -932,10 +939,13 @@ import { tour } from './tour.js';
   if (reduceMotion) document.documentElement.setAttribute('data-reduced', '');
 
   (async () => {
-    // Keep this destination through the Access round trip. Opening a song also
-    // writes a fragment, so use a query string for the initial destination.
-    const showAsks = new URLSearchParams(location.search).get('view') === 'asks';
-    if (!publicRoom && showAsks) history.replaceState(null, '', location.pathname + location.hash);
+    const params = new URLSearchParams(location.search);
+    const account = await accounts.connect();
+    const showAsks = params.get('view') === 'asks';
+    publicRoom = website && (!account || params.get('view')==='recordings');
+    artist = !publicRoom && account?.role === 'artist';
+    document.documentElement.toggleAttribute('data-listening',publicRoom);
+    if (!publicRoom && (showAsks || params.has('enroll'))) history.replaceState(null,'',location.pathname+location.hash);
     if (publicRoom) {
       $('#open-library').textContent = 'Recordings';
       $('#library-h').textContent = 'Recordings';
@@ -944,7 +954,7 @@ import { tour } from './tour.js';
       for (const item of $('#more .more-list').children) if (!['install','install-help','zoom'].includes(item.id)) item.hidden = true;
       $('#loop').setAttribute('aria-label','Loop this interval');
       $('#to-section').setAttribute('aria-label','Back to the start of this interval');
-      if (showAsks) { location.replace(listenUrl); return; }
+      if (showAsks && !$('#entry').open) accounts.signin();
       const rows = await loadLibrary();
       let last;
       try { last = localStorage.getItem('empi-last-recording'); } catch { /* no storage */ }
@@ -954,7 +964,13 @@ import { tour } from './tour.js';
       else { $('#title').textContent = 'No recordings available'; $('#main').setAttribute('aria-busy','false'); }
       return;
     }
-    if (showAsks) $('#open-asks').click();
+    if (artist) {
+      $('#open-asks').textContent = 'Your part';
+      $('#open-note').hidden = $('.panes').hidden = true;
+      for (const item of $('#more .more-list').children) {
+        if (!['public-studio','install','install-help','mixer','zoom','signout'].includes(item.id)) item.hidden = true;
+      }
+    } else if (showAsks) $('#open-asks').click();
     else loadAsks();
     const projects = await loadLibrary();
     const want = (/#p=([0-9a-f]{16})/.exec(location.hash) || [])[1];

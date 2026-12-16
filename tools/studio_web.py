@@ -18,7 +18,7 @@ def package(app, catalog, target):
     shutil.copyfile(app.parent / 'sw.js', target.parent / 'sw.js')
     for sub in ['engine', 'img', 'vendor', 'waves']:
         (target / sub).mkdir()
-    for name in ['base.css', 'tokens.css', 'studio.css', 'studio.js', 'sw.js', 'player.js', 'tour.js', 'install.js',
+    for name in ['base.css', 'tokens.css', 'studio.css', 'studio.js', 'sw.js', 'player.js', 'tour.js', 'account.js', 'install.js',
                  'vendor/qrcode.js', 'engine/engine.js', 'engine/worklet.js', 'engine/mixspec.js',
                  'engine/empi_studio_engine.wasm']:
         shutil.copyfile(app / name, target / name)
@@ -33,7 +33,7 @@ def package(app, catalog, target):
     if 'data-listening' not in page:
         raise ValueError('Listener entry missing')
     page = re.sub(r'<meta name="description" content="[^"]*">', '<meta name="description" content="'+description+'">', page)
-    page = page.replace('<title>EMPI Studio</title>', '<title>EMPI Studio · EMPI Beats</title>')
+    page = page.replace('<title>EMPI’s Studio</title>', '<title>EMPI’s Studio · EMPI Beats</title>')
     (target / 'index.html').write_text(page)
     shutil.copyfile(catalog / 'catalog.json', target / 'catalog.json')
     for t in tracks:

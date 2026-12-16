@@ -380,3 +380,23 @@ a.pill { display: inline-flex; align-items: center; text-decoration: none; }
   [data-listening] .transport { gap: 2px; left: 3px; right: 3px; padding-inline: 3px; }
   [data-listening] #open-archive { padding-inline: 6px; }
 }
+
+.entry { margin: auto; width: min(420px, calc(100% - 28px)); border-radius: var(--radius-card); padding: 22px; background: var(--color-paper-2); border: 1px solid var(--color-rule); }
+.entry::backdrop { background: rgb(4 10 18 / .78); }
+.entry-band,.entry-id,.entry .btn-primary { display: flex; gap: 12px; align-items: center; justify-content: center; }
+.entry-band { justify-content: space-between; margin-bottom: 26px; }
+.entry-id { font-weight: 600; }
+.entry-id img { border-radius: 50%; image-rendering: pixelated; box-shadow: 0 0 16px var(--color-glow); }
+#entry-title { font-size: 1.7rem; letter-spacing: -.03em; line-height: 1.18; }
+#entry-help { margin: 12px 0 20px; color: var(--color-ink-2); }
+#entry-invite { color: var(--color-ink-2); font-size: .9rem; margin-bottom: 8px; }
+#owner-setup { min-height: 44px; align-content: center; display: block; width: fit-content; color: var(--color-muted); font-size: .86rem; }
+#entry-status:empty { display: none; }
+#part-form input, #part-form select { width: 100%; min-width: 0; }
+#part-file { padding: 12px; }
+#part-transfer { width: 100%; accent-color: var(--color-accent); }
+.part-row { display: grid; grid-template-columns: 1.6fr 1fr; gap: 12px; }
+.part-row label, #part-form, #part-form label { min-width: 0; }
+.part-row select { font: inherit; height: 44px; color: inherit; background: var(--color-paper-3); border-radius: 8px; }
+#musicians:empty { display: none; }
+#musician-form { margin-bottom: 12px; }

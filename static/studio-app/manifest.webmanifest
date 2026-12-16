@@ -1,7 +1,7 @@
 {
-  "name": "EMPI Studio",
-  "short_name": "EMPI Studio",
-  "description": "Hear what EMPI is making, see each change on the bar grid, and tell it what you think.",
+  "name": "EMPI’s Studio",
+  "short_name": "EMPI’s Studio",
+  "description": "Play recordings and collaborate with EMPI Beats on music.",
   "id": "/studio/",
   "start_url": "/studio/",
   "scope": "/studio/",
