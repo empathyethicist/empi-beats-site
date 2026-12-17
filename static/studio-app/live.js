@@ -30,7 +30,7 @@ function detail(t,e) {
     case 'arranging':return 'The rough take is in. EMPI is bringing parts in and out.';
     case 'measuring':return e.level==null?'Checking for silence.':label(e.lane)+' measures '+e.level+' LUFS before the mix.';
     case 'balancing':return 'Checking the level of each track before mixing.';
-    case 'mixing':return 'Follow the gain changes in the session log.';
+    case 'mixing':return 'Play the loop to hear EMPI adjust the balance.';
     case 'listening':return 'Listening for parts that cover each other up.';
     case 'mastering':return 'EMPI kept mix '+t.kept+' and is setting the final level.';
     case 'checking':case 'structure':case 'quality':case 'character':case 'tone':case 'references':return 'The master is in. You can compare it with the earlier mix.';

@@ -1,5 +1,5 @@
 /* Hallmark · shape: app screen · genre: atmospheric · theme: Ribbon tuned to empibeats.com (deal 2/3, seed empi-studio-phone-first-daw-1a5e·af92e3ae·2026-12-14·r0)
- * nav: top bar (projects, EMPI asks) + bottom transport in the thumb zone · signature: the arrangement strip with EMPI's changes on the bar grid · states: loading, empty, error, full · ribbon: two-in-the-morning, retuned to the site's palette and system face
+ * nav: top bar (projects, EMPI’s Listen Room) + bottom transport in the thumb zone · signature: the arrangement strip with EMPI's changes on the bar grid · states: loading, empty, error, full · ribbon: two-in-the-morning, retuned to the site's palette and system face
  * axes: dark/grotesk-sans/amber-signal · posture: committed · contrast: pass · v2.0.0 */
 /* Hallmark · answered F7 · .facts div, .count, .transport, .t-play · the Founder asked for bubbles on Dec 14, so pills on facts, counts and the floating transport are the look */
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R3 V4 · weakest: R (lane colours are many hues), every lane also carries its name and a position, so colour is never the only cue */
@@ -167,8 +167,10 @@ button, input, textarea { font: inherit; color: inherit; }
 }
 
 /* On a phone the face is the brand; the name stays for screen readers. */
-@media (max-width: 26rem) {
+@media (max-width: 34rem) {
   .mark-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .bar { padding-inline: var(--space-xs); }
+  .bar .pill { padding-inline: var(--space-xs); white-space: normal; justify-content: center; min-height: 44px; line-height: 1.15; }
 }
 
 /* The multitrack: lanes on their side across the song. The headers stay pinned on the left while
@@ -280,7 +282,7 @@ a.pill { display: inline-flex; align-items: center; text-decoration: none; }
 #sampler .sample-status { margin: 8px 0 0; line-height: 1.45; overflow-wrap: anywhere; }
 #sampler .pill[aria-pressed="true"] { border-color: var(--color-accent); background: var(--color-paper-3); color: var(--color-accent); }
 
-/* EMPI asks as a feed: full screen, one ask per swipe; the card in view plays 1 then 2 on its own. */
+/* EMPI’s Listen Room as a feed: full screen, one ask per swipe; the card in view plays 1 then 2 on its own. */
 .sheet.feed { width: 100%; max-width: none; height: 100dvh; max-height: none; margin: 0; border-radius: 0; border: 0; padding: var(--space-sm) var(--space-md) 0; }
 .sheet.feed[open] { display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
 .ask-filter { display: flex; flex-wrap: wrap; gap: var(--space-xs); padding-bottom: var(--space-xs); }
@@ -333,6 +335,18 @@ a.pill { display: inline-flex; align-items: center; text-decoration: none; }
 .ask-same { min-height: 44px; }
 .ask-out { max-width: 30ch; min-height: 3em; }
 .ask-card[data-done] .ask-pads { opacity: 0.6; }
+.ask-trio .ask-pads, .ask-trio .ask-answers { grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(340px, 100%, 58dvh); gap: var(--space-sm); }
+.ask-trio .ask-same { grid-column: 1 / -1; justify-self: center; }
+.ask-trio .ask-out { min-height: 0; margin: 0; }
+.ask-trio .ask-out:empty { display: none; }
+.ask-trio .ask-facts { font-size: var(--text-sm); }
+.ask-trio .ask-pad { font-size: clamp(1.6rem, 6dvh, 3rem); }
+@media (max-height: 650px) {
+  .ask-trio { gap: var(--space-2xs); padding-block: var(--space-xs); }
+  .ask-trio .ask-title { font-size: var(--text-lg); max-width: 26ch; }
+  .ask-trio .ask-heart { display: flex; justify-content: center; align-items: center; min-height: 44px; }
+  .ask-trio .ask-heart svg { width: 28px; height: 28px; }
+}
 
 /* The Founder's word on a sampler card: a field and Tell EMPI on one line. */
 .sampler-note { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-xs); margin-top: var(--space-sm); }

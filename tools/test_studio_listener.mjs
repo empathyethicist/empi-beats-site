@@ -9,6 +9,17 @@ import { region, StudioPlayer } from '../static/studio-app/player.js';
 const app = join(dirname(fileURLToPath(import.meta.url)), '../static/studio-app');
 const source = (file) => readFileSync(join(app,file),'utf8');
 
+test('Listen Room keeps the vertical feed, old links, private sign-in and navigation labels',()=>{
+  const html=source('index.html');
+  for (const id of ['open-asks','entry-title','live-asks','jam-asks','asks-h']) {
+    assert.match(html,new RegExp('id="'+id+'"[^>]*>EMPI’s Listen Room'));
+  }
+  assert.ok(source('studio.css').includes('scroll-snap-type: y mandatory'));
+  assert.ok(source('account.js').includes('?view=asks'));
+  assert.ok(source('studio.js').includes("params.get('view') === 'asks'"));
+  assert.doesNotMatch(html+source('studio.js')+source('account.js')+source('player.js'),/EMPI Asks/);
+});
+
 test('AAC pages overlap only for decoder priming and trim the last packet', () => {
   const t = { page:131072,frames:262149,rate:44100,start:44,sizes:Array(258).fill(100) };
   assert.deepEqual([0,1,2,3].map((n) => {

@@ -25,7 +25,7 @@ def package(app, catalog, target):
     for src in (app / 'img').glob('*.png'):
         shutil.copyfile(src, target / 'img' / src.name)
     manifest = json.loads((app / 'manifest.webmanifest').read_text())
-    description = 'Listen to EMPI Beats, explore the recordings and open EMPI Asks.'
+    description = 'Listen to EMPI Beats, explore the recordings and open EMPI’s Listen Room.'
     manifest['description'] = description
     (target / 'manifest.webmanifest').write_text(json.dumps(manifest, ensure_ascii=False))
     page = (app / 'index.html').read_text()

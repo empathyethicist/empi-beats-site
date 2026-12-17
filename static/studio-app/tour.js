@@ -2,6 +2,7 @@
 // If a file cannot be cut, the browser can seek the original by byte range.
 export function tour(card, clock, canCut, initial = 0, timeout = 14000) {
   const sides = card._order;
+  const playing = i => sides.length === 1 ? 'Playing' : 'Playing '+(sides[i].letter || i+1);
   const seek = card._seek;
   let players = [], index = sides[initial] ? initial : 0, sequence = 0;
   let lengths, starts = [], duration = 0, position, span, cut = false, direct = !canCut;
@@ -51,7 +52,8 @@ export function tour(card, clock, canCut, initial = 0, timeout = 14000) {
       timer = setTimeout(() => load(position),400);
     } else {
       if (card._archive) card._archive.hidden = false;
-      mark(sides.length === 1 ? 'Audio unavailable. Tap Play to retry.' : 'Audio unavailable. Tap 1 or 2 to retry.');
+      mark(sides.length === 1 ? 'Audio unavailable. Tap Play to retry.' :
+        sides.length === 3 ? 'Audio unavailable. Tap a letter to retry.' : 'Audio unavailable. Tap 1 or 2 to retry.');
     }
   }
   function watch() {
@@ -78,7 +80,7 @@ export function tour(card, clock, canCut, initial = 0, timeout = 14000) {
     mark('Loading…');
     watch();
     audio.play().then(() => {
-      if (ticket === sequence) mark(players.length > 1 ? 'Playing '+(i+1) : 'Playing',i);
+      if (ticket === sequence) mark(playing(i),i);
     }).catch((error) => {
       if (ticket !== sequence) return;
       if (error?.name === 'AbortError' && audio.paused && !audio.error) return interrupt();
@@ -112,7 +114,7 @@ export function tour(card, clock, canCut, initial = 0, timeout = 14000) {
         paused = false;
         watch();
       }
-      if (current()) mark(players.length > 1 ? 'Playing '+(i+1) : 'Playing',i);
+      if (current()) mark(playing(i),i);
     };
     audio.ontimeupdate = () => {
       if (!current() || audio.paused) return;
@@ -140,7 +142,7 @@ export function tour(card, clock, canCut, initial = 0, timeout = 14000) {
     position = bounded(target ?? sides[0].start_s ?? (duration>20 ? Math.round(duration*.3) : 0),duration);
     // Follow-ups at different tempos start at the same musical bar.
     starts = sides.map((side,i) => bounded(position+(side.start_s || 0)-(sides[0].start_s || 0),sizes[i]));
-    span = Math.min(sides.length > 1 && duration > 20 ? 8 : duration,...sizes.map((d,i)=>d-starts[i]));
+    span = Math.min(sides.length === 2 && duration > 20 ? 8 : duration,...sizes.map((d,i)=>d-starts[i]));
   }
   async function load(target) {
     clear();
@@ -212,16 +214,17 @@ export function tour(card, clock, canCut, initial = 0, timeout = 14000) {
     card,
     jump(i) {
       if (closed || !sides[i]) return;
-      const resume = paused && index === i;
+      const same = index === i;
+      const resume = paused && same;
       index = i;
       if (!ready) {
         if (request.signal.aborted) { attempts = 0; load(position); }
         else players.forEach(a => { if (!a.readyState) a.load(); });
         return;
       }
-      if (players.length === 1 && !players[0].paused) {
+      if (players.length !== 2 && same && !players[i].paused) {
         interrupt();
-        players[0].pause();
+        players[i].pause();
       } else {
         attempts = 0;
         play(i,resume);

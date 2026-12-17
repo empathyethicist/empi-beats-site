@@ -183,7 +183,31 @@ test('Loss of a change or an interruption stops its sound. A deliberately paused
   assert.equal(m.frame,88200);
 });
 
-import {parts,phase,strip} from '../static/studio-app/mixing.js';
+import {parts,phase,strip,otherPass} from '../static/studio-app/mixing.js';
+import {toParams,PARAM} from '../static/studio-app/engine/mixspec.js';
+
+test('a live pass keeps the right players on dynamic cuts and clears old keys on return',()=>{
+  const names=['kick','snare','bass','chords','lead'];
+  const keyed=strip({midKey:'snare',mid2Key:'lead',midDb:-4,mid2Db:-3,midQ:.9,mid2Q:1.2,
+    dynReleaseMs:100,duckKey:'kick',duckDb:6,duckReleaseMs:200});
+  const params=x=>new Map(toParams(x,k=>names.indexOf(k)));
+  const live=params(keyed);
+  assert.deepEqual(['midKey','mid2Key','duckKey','duckDb','dynReleaseMs','duckReleaseMs','midQ','mid2Q']
+    .map(k=>live.get(PARAM[k])),[1,4,0,6,100,200,.9,1.2]);
+  const reset=params(strip());
+  assert.deepEqual(['midKey','mid2Key','duckKey','duckDb'].map(k=>reset.get(PARAM[k])),[-1,-1,-1,0]);
+});
+
+test('compare a distinct EMPI balance on the same loop, including a return to the kept pass',()=>{
+  const pass=(pass,midDb)=>({phase:'mixing',monitorVersion:2,pass,changes:{chords:{midDb}}});
+  const events=[pass(1,-1),pass(2,-3),pass(3,-3)];
+  const room={monitorVersion:2,pass:3,base:events[2].changes,lanes:['chords']};
+  assert.equal(otherPass(events,room).pass,1);
+  assert.equal(otherPass(events,{...room,pass:1,base:events[0].changes}).pass,3);
+  assert.equal(otherPass([events[1]],room),null);
+  assert.equal(otherPass(events,{...room,monitorVersion:undefined}),null);
+  assert.equal(otherPass([{...events[0],monitorVersion:undefined}],room),null);
+});
 
 test('late listeners join the same point in a loop, including either side of the clock boundary',()=>{
   const r={at:2000,frames:44100*3};

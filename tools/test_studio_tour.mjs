@@ -21,6 +21,40 @@ function fixture(t) {
 }
 const turn = () => new Promise((res)=>setImmediate(res));
 
+test('A/B/C plays a whole passage in order, pauses on tap and shares a seek across letters',async t=>{
+  const {card,players}=fixture(t);
+  card._order=[...'ABC'].map(letter=>({letter,start_s:0,src:'/api/listening/example/13/'+letter+'.flac'}));
+  card._pads.push({setAttribute(){}});
+  const control=tour(card,String,true);
+  t.after(()=>control.stop());
+  for (const p of players) {p.duration=39;p.dispatchEvent(new Event('loadedmetadata'));}
+  await turn();
+  assert.equal(card._now.textContent,'Playing A');
+  assert.equal(players[0].currentTime,0);
+  players[0].currentTime=14;
+  players[0].ontimeupdate();
+  assert.equal(players[0].paused,false);
+  control.jump(0);
+  assert.equal(players[0].paused,true);
+  control.jump(0);
+  assert.equal(players[0].currentTime,14);
+  card._seek.value='17';
+  card._seek.onchange();
+  players[0].onended();
+  await turn();
+  assert.equal(card._now.textContent,'Playing B');
+  assert.equal(players[1].currentTime,17);
+  control.jump(2);
+  await turn();
+  assert.equal(card._now.textContent,'Playing C');
+  assert.equal(players[2].currentTime,17);
+  players[2].onended();
+  assert.equal(players[0].currentTime,17);
+  assert.deepEqual(players.map(a=>a.paused),[false,true,true]);
+  control.stop();
+  assert.ok(players.every(a=>a.paused && !a.src));
+});
+
 test('Visible A/B repeats the same cut locally, seeks on both sides and releases the old audio', async (t) => {
   const {card,players} = fixture(t);
   const events = [];

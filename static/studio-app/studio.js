@@ -546,9 +546,8 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
     finally { btn.disabled = false; btn.textContent = 'Send to EMPI'; }
   });
 
-  // ---- EMPI asks ----
-  // EMPI asks, as a feed: one ask per screen, playing on its own (1 then 2, the same stretch of each, alternating);
-  // heart the better one or say Same, then the next ask comes up. Blind: the order is random, the names show after.
+  // EMPI’s Listen Room. One decision per swipe. Pairs shuffle here.
+  // Matched trios already have a blind order shared across passages.
   const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.6 4.5c2.1 0 3.6 1.2 4.4 2.6h2c.8-1.4 2.3-2.6 4.4-2.6 3.6 0 5.7 3.9 4.2 7.3C19.5 16.4 12 21 12 21z"/></svg>';
   let feedTour = null;
   // A mini seek slider under the pads: where the stretch starts (a pair keeps 1 and 2 on the same stretch).
@@ -620,9 +619,14 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
   function askCard(a) {
     if (a.kind === 'sample_approval') return sampleCard(a);
     if (a.kind === 'guest_part' && !a.b) return guestNotesCard(a);
-    // The kinds EMPI asks about, as two sides plus how to send the answer.
+    const trio = a.kind === 'listening_trio';
     let title; let sides; let send;
-    if (a.kind === 'note_followup') {
+    if (trio) {
+      title = a.question;
+      sides = [...'ABC'].map(letter => ({letter, src:a.url+'/'+letter+'.flac', start_s:0}));
+      send = (_, choice) => api(a.url, { method:'POST', headers:{'content-type':'application/json'},
+        body:JSON.stringify({choice}) });
+    } else if (a.kind === 'note_followup') {
       // Done: before/after. The take he noted against the one EMPI made since, from just before his bar.
       title = `${a.title}, bar ${a.bar}${a.lane ? ` (${a.lane})` : ''}: you said “${a.note}”. Which is better?`;
       sides = [{ ...a.a }, { ...a.b }];
@@ -650,9 +654,15 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
       return el('section', { class: 'ask-card' }, el('h3', { text: `${(GENRE_NAME[a.genre] || a.genre || '')} ${a.voice || ''}: EMPI could not decide between two sounds.` }),
         el('a', { class: 'pill', href: '/feed/', text: 'Hear both in the Sound feed' }));
     }
-    const order = crypto.getRandomValues(new Uint8Array(1))[0] & 1 ? sides : [sides[1], sides[0]];
-    const card = el('section', { class: 'ask-card', 'aria-label': title });
-    const pads = order.map((s, i) => { const b = el('button', { type: 'button', class: 'ask-pad', 'aria-pressed': 'false', 'aria-label': `Play ${i + 1}` }, el('span', { text: String(i + 1) })); b.addEventListener('click', () => tapTour(card,i)); return b; });
+    const order = trio || (crypto.getRandomValues(new Uint8Array(1))[0] & 1) ? sides : [sides[1], sides[0]];
+    const name = i => order[i].letter || String(i+1);
+    const card = el('section', { class: trio ? 'ask-card ask-trio' : 'ask-card', 'aria-label': title });
+    const pads = order.map((s, i) => {
+      const b = el('button', { type:'button', class:'ask-pad', 'aria-pressed':'false',
+        'aria-label':(trio?'Play or pause ':'Play ')+name(i) }, el('span', { text:name(i) }));
+      b.addEventListener('click', () => tapTour(card,i));
+      return b;
+    });
     const now = el('p', { class: 'ask-now', 'aria-live': 'polite', text: '' });
     const out = el('p', { class: 'form-state ask-out', 'aria-live': 'polite' });
     const answers = el('div', { class: 'ask-answers' });
@@ -661,16 +671,32 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
       try {
         const r = await send(order, choice);
         const kept = r && r.adopted && r.adopted.kept ? ' EMPI keeps that for the next takes.' : '';
-        out.textContent = `${choice === 'same' ? 'Same.' : `You chose ${choice === 'first' ? 1 : 2}.`} 1 was ${order[0].label}, 2 was ${order[1].label}.${kept}`;
+        out.textContent = trio ? (choice === 'none' ? 'Saved “No preference” for this passage.' : `You chose ${choice} for this passage.`)
+          : `${choice === 'same' ? 'Same.' : `You chose ${choice === 'first' ? 1 : 2}.`} 1 was ${order[0].label}, 2 was ${order[1].label}.${kept}`;
         card.dataset.done = ''; askDone(a);
         const next = card.nextElementSibling;
         setTimeout(() => { if (next?.isConnected && visibleCard === card) next.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, 1400);
-      } catch (e) { out.textContent = `Not saved (${e.message}).`; answers.querySelectorAll('button').forEach((x) => { x.disabled = false; }); }
+      } catch (e) {
+        if (trio) { out.textContent = 'Reopen the Listen Room to check whether your choice was saved.'; return; }
+        out.textContent = `Not saved (${e.message}).`;
+        answers.querySelectorAll('button').forEach((x) => { x.disabled = false; });
+      }
     };
-    const heart = (i) => { const b = el('button', { type: 'button', class: 'ask-heart', 'aria-label': `${i + 1} is better` }); b.innerHTML = HEART; b.append(el('span', { text: String(i + 1) })); b.addEventListener('click', answer(i === 0 ? 'first' : 'second')); return b; };
-    const same = el('button', { type: 'button', class: 'pill ask-same', text: 'Same' }); same.addEventListener('click', answer('same'));
-    answers.append(heart(0), same, heart(1));
+    const heart = i => {
+      const b = el('button', { type:'button', class:'ask-heart', 'aria-label':trio ? 'Choose '+name(i) : name(i)+' is better' });
+      b.innerHTML = HEART;
+      b.append(el('span', { text:name(i) }));
+      b.addEventListener('click', answer(trio ? name(i) : i === 0 ? 'first' : 'second'));
+      return b;
+    };
+    const same = el('button', { type:'button', class:'pill ask-same', text:trio?'No preference':'Same' });
+    same.addEventListener('click', answer(trio?'none':'same'));
+    if (trio) {
+      card.append(el('p',{class:'ask-facts',text:`Rough mix · Bars ${a.start}–${a.end}`}));
+      answers.append(heart(0),heart(1),heart(2),same);
+    } else answers.append(heart(0), same, heart(1));
     card.append(el('h3', { class: 'ask-title', text: title }), el('div', { class: 'ask-pads' }, ...pads), seekRow(card), now, answers, out);
+    if (trio) card.append(el('p',{class:'ask-facts',text:'Same letters in each passage. Swipe up for the next one.'}));
     card._order = order; card._pads = pads; card._now = now;
     return card;
   }
@@ -780,7 +806,7 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
       cuts = data.cue_seconds === 8;
       askCounts();
       if (!active || !$('#asks').open) return;
-      $('#asks-h').textContent = focus && !data.focused ? 'Already answered or closed' : 'EMPI Asks';
+      $('#asks-h').textContent = focus && !data.focused ? 'Already answered or closed' : 'EMPI’s Listen Room';
       if (focus) { askFilter = 'all'; focusKey = null; }
       guidelines = guide;
       calibration = report;

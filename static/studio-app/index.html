@@ -25,7 +25,7 @@
 <header class="bar">
   <a class="mark" href="https://empibeats.com/" rel="home noreferrer" aria-label="EMPI Beats home" title="EMPI Beats home"><img class="avatar" id="avatar" src="img/empi-neutral.png" alt="EMPI, listening" width="40" height="40"><span class="mark-text">EMPI’s Studio</span></a>
   <button class="pill" type="button" id="open-library" disabled aria-haspopup="dialog">Projects</button>
-  <button class="pill pill-signal" type="button" id="open-asks" disabled aria-haspopup="dialog">EMPI Asks <span id="ask-count" class="count">0</span></button>
+  <button class="pill pill-signal" type="button" id="open-asks" disabled aria-haspopup="dialog">EMPI’s Listen Room <span id="ask-count" class="count">0</span></button>
 </header>
 
 <main id="main" class="studio" aria-busy="true">
@@ -133,7 +133,7 @@
   <div class="live-wrap">
     <div class="sheet-head">
       <a class="mark" href="https://empibeats.com/" rel="home noreferrer" aria-label="EMPI Beats home"><img class="avatar" src="img/empi-neutral.png" alt="" width="40" height="40"><span class="mark-text">EMPI’s Studio</span></a>
-      <button type="button" class="pill" id="live-asks">EMPI Asks</button>
+      <button type="button" class="pill" id="live-asks">EMPI’s Listen Room</button>
       <button type="button" class="pill" data-close>Close</button>
     </div>
     <div class="live-head">
@@ -160,6 +160,7 @@
         <label><span id="mix-freq"></span><input id="mix-midDb" type="range" min="-6" max="6" step=".5" value="0"><output id="mix-midDb-value"></output></label>
       </div>
       <div class="mix-actions">
+        <button id="mix-pass" class="pill" type="button" hidden>Compare passes</button>
         <button id="mix-compare" class="pill" type="button">Hear EMPI only</button>
         <button id="mix-reset" class="pill" type="button">Reset</button>
         <button id="mix-apply" class="pill" type="button">Share move</button>
@@ -235,7 +236,7 @@
     <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
     <span>Download APK<span id="android-size"></span></span>
   </a>
-  <p class="sheet-note">Private preview with Studio, Asks, the Mixing Room and USB MIDI. Install over your current version to keep your settings.</p>
+  <p class="sheet-note">Private preview with Studio, EMPI’s Listen Room, the Mixing Room and USB MIDI. Install over your current version to keep your settings.</p>
   <details id="android-check" hidden>
     <summary>SHA-256 checksum</summary>
     <code id="android-sha"></code>
@@ -265,7 +266,7 @@
     <button class="pill" type="button" id="jam-auto" aria-pressed="true">EMPI moves through the song</button>
     <button class="pill" type="button" id="jam-stop">Stop EMPI</button>
   </div>
-  <button type="button" class="pill" id="jam-asks">EMPI Asks</button>
+  <button type="button" class="pill" id="jam-asks">EMPI’s Listen Room</button>
   <h3 class="jam-h">EMPI’s role</h3>
   <div class="pick" id="jam-roles" role="group" aria-label="EMPI’s role"></div>
   <h3 class="jam-h">Go to</h3>
@@ -295,7 +296,7 @@
     <span class="entry-id"><img src="img/empi-neutral.png" width="44" height="44" alt="">EMPI Beats</span>
     <button type="button" class="pill" data-close>Close</button>
   </div>
-  <h2 id="entry-title">EMPI Asks</h2>
+  <h2 id="entry-title">EMPI’s Listen Room</h2>
   <p id="entry-help">Use your passkey to open your projects.</p>
   <button class="btn-primary" type="button" id="enter">
     <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="7" r="3.5"/><path d="M2 19v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 4.5 2.8M18 14v7l-2-1.5V18l2-1.5"/><circle cx="18" cy="10" r="3.5"/></svg>
@@ -375,7 +376,7 @@
 </dialog>
 
 <dialog id="asks" class="sheet feed" aria-labelledby="asks-h">
-  <div class="sheet-head"><h2 id="asks-h">EMPI Asks</h2><button class="pill" type="button" data-close>Close</button></div>
+  <div class="sheet-head"><h2 id="asks-h">EMPI’s Listen Room</h2><button class="pill" type="button" data-close>Close</button></div>
   <div class="ask-filter" role="group" aria-label="Show">
     <button class="pill" type="button" data-ask-filter="all" aria-pressed="true">All <span class="count" data-ask-n="all">0</span></button>
     <button class="pill" type="button" data-ask-filter="taste" aria-pressed="false">Taste <span class="count" data-ask-n="taste">0</span></button>

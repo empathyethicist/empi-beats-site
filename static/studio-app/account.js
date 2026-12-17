@@ -144,7 +144,7 @@ async function confirm(nearby=false) {
 }
 function signin(tap=false) {
   if (profile) { location.assign(profile.role==='founder' ? home : path); return; }
-  show('signin','EMPI Asks','Sign in to open your projects and hear what’s waiting.','Sign in with a passkey');
+  show('signin','EMPI’s Listen Room','Sign in to open your projects and hear what’s waiting.','Sign in with a passkey');
   try { if (tap && localStorage.getItem('empi-has-passkey')==='1') confirm(); } catch { /* the button stays available */ }
 }
 function add() {
@@ -183,7 +183,7 @@ async function connect() {
     try {
       const data = await service('welcome',{invite});
       show('invite','Welcome, '+data.name,'Join “'+data.title+'” with a passkey for EMPI Beats.','Create passkey');
-    } catch { show('expired','Invite unavailable','If you’ve joined already, open EMPI Asks to sign in. Otherwise, ask for a fresh invite.'); }
+    } catch { show('expired','Invite unavailable','If you’ve joined already, open EMPI’s Listen Room to sign in. Otherwise, ask for a fresh invite.'); }
     return null;
   }
   try { ({account:profile}=await service('session')); }

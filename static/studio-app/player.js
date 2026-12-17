@@ -91,7 +91,7 @@ async function read(url, signal, {headers,format}={}) {
     const response = await fetch(url,{signal:ctrl.signal,headers,redirect:'error',cache:'no-store'});
     if (!response.ok || (headers && response.status !== 206)) {
       ctrl.abort();
-      throw Error('Check connection or reopen EMPI Asks');
+      throw Error('Check connection or reopen EMPI’s Listen Room');
     }
     return await (format==='json' ? response.json() : response.arrayBuffer());
   } finally {
