@@ -874,74 +874,209 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
   function samplerNote(x) {
     const form = el('form', { class: 'sampler-note' });
     const id = `note-${x.id}`;
-    const input = el('input', { id, name: 'text', autocomplete: 'off', placeholder: 'Your note…' });
-    const send = el('button', { type: 'submit', class: 'pill', text: 'Tell EMPI' });
+    const input = el('input', { id, name: 'text', maxlength: 500, autocomplete: 'off', placeholder: 'Note for EMPI…' });
+    const send = el('button', { type: 'submit', class: 'pill', text: 'Send' });
     const reply = el('p', { class: 'form-state', 'aria-live': 'polite' });
     const choices = el('div', { class: 'pick' });
     const post = async (text) => {
+      if (send.disabled) return;
+      send.disabled=true; input.readOnly=true;
       choices.replaceChildren(); reply.textContent = 'Sending…';
       try {
         const r = await api('/api/sampler-note', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ session: x.id, text }) });
         reply.textContent = r.reply; input.value = '';
         for (const o of r.options || []) { const b = el('button', { type: 'button', class: 'pill', text: o.label }); b.addEventListener('click', () => post(o.text)); choices.append(b); }
       } catch (e) { reply.textContent = `Not sent (${e.message}).`; }
+      finally {send.disabled=false; input.readOnly=false;}
     };
     form.addEventListener('submit', (e) => { e.preventDefault(); if (input.value.trim()) post(input.value.trim()); });
     form.append(el('label', { for: id, class: 'sr-only', text: 'Tell EMPI about this' }), input, send);
     return el('div', {}, form, reply, choices);
   }
 
+  const sampler=$('#sampler'),player=$('#sampler-player'),saved=$('#sample-saved');
+  const auto=$('#sample-auto'),notice=$('#sample-result');
+  let sessions=[],currentSample=null,onlySaved=false,swipe=null;
+  const messages=new Map();
+  const pending=new Set();
+  const favorites=()=>sessions.filter(x=>x.hearts?.length);
+  const playlist=()=>onlySaved?favorites():sessions;
+
+  function updateSampler() {
+    const count=favorites().length;
+    saved.textContent='Favorites'+(count?' · '+count:'');
+    saved.disabled=!count;
+    saved.setAttribute('aria-pressed',String(onlySaved));
+    const rows=playlist();
+    $('#sample-position').textContent=(rows.indexOf(currentSample)+1)+' / '+rows.length;
+    $('#sample-prev').disabled=$('#sample-next').disabled=rows.length<2;
+    for (const b of player.querySelectorAll('.sample-heart')) {
+      b.setAttribute('aria-pressed',String(!!currentSample.hearts?.includes(b.dataset.pad)));
+      b.disabled=pending.has(currentSample.id);
+    }
+  }
+
+  async function heart(x,pad,label) {
+    if (pending.has(x.id)) return;
+    const favorite=!x.hearts?.includes(pad);
+    pending.add(x.id);
+    notice.removeAttribute('data-error');
+    notice.textContent='';
+    updateSampler();
+    try {
+      const r=await api('/api/sampler-heart',{method:'POST',headers:{'content-type':'application/json'},
+        body:JSON.stringify({session:x.id,pad,favorite})});
+      if (r.session!==x.id || !Array.isArray(r.hearts) || r.hearts.includes(pad)!==favorite) throw Error();
+      const row=sessions.find(s=>s.id===x.id);
+      if (row) row.hearts=r.hearts;
+      if (onlySaved && !currentSample?.hearts?.length) onlySaved=false;
+      if (row && currentSample===row) notice.textContent=favorite?label+' saved for EMPI':label+' removed';
+    } catch {
+      if (currentSample?.id===x.id) {
+        samples.pause();
+        notice.setAttribute('data-error','');
+        notice.textContent='Heart unconfirmed. Reopen to check.';
+      }
+    } finally {
+      pending.delete(x.id);
+      if (currentSample) updateSampler();
+    }
+  }
+
+  // The heart and play surfaces are separate buttons on one physical pad.
+  function key(x,button,pad,label) {
+    const b=el('button',{class:'sample-heart',type:'button','data-pad':pad,
+      'aria-label':'Favorite '+label,title:'Favorite '+label+' for EMPI to use again'});
+    b.innerHTML=HEART;
+    b.addEventListener('click',()=>heart(x,pad,label));
+    return el('div',{class:'sample-key'},button,b);
+  }
+
+  function stepSample(by,play=false) {
+    const rows=playlist();
+    if (!currentSample || rows.length<2) return;
+    const index=(rows.indexOf(currentSample)+by+rows.length)%rows.length;
+    showSample(rows[index],play);
+  }
+
+  function showSample(x,play=false) {
+    samples.stop();
+    currentSample=x;
+    notice.textContent='';
+    const r=x.result,k=r.kept,flipped=x.kind==='flip',genre=GENRE_NAME[x.genre] || x.genre;
+    const styles={loop:'Loop',chop:'Chop and rearrange',stabs:'Stabs',break:'Break, re-cut'};
+    $('#sample-title').textContent=flipped?genre+' · '+(styles[x.style] || x.style):genre+' · '+x.voice;
+    const sentence=text=>text.charAt(0).toUpperCase()+text.slice(1);
+    const line=flipped?sentence(k.said)+'.':r.decision==='keep'?'EMPI kept '+k.said+'.':
+      r.decision==='ask'?'EMPI wants your take on '+k.said+'.':'EMPI preferred the original kit sound.';
+    const detail=flipped
+      ? 'Rhythm similarity '+Math.round(x.source_match*100)+'% · Harmony kept '+Math.round((x.harmony_kept??0)*100)+'%'
+      : 'EMPI tried '+x.tried+' sounds looking for '+(x.want.join(', ') || 'the kit')+'.';
+    const words=el('details',{class:flipped?'sample-flip':'sample-kit'},el('summary',{},el('span',{text:line})),
+      el('p',{text:sentence(r.why)+'.'}));
+    const copy=$('#sample-words');
+    copy.replaceChildren(words);
+    if (flipped) {
+      copy.prepend(el('h4',{class:'sample-caption',text:'What EMPI tried'}));
+      copy.append(el('p',{class:'sample-facts',text:detail}));
+    } else words.append(el('p',{text:detail}));
+    if (!messages.has(x.id)) messages.set(x.id,samplerNote(x));
+    const notes=messages.get(x.id);
+    $('#sample-message').replaceChildren(notes);
+    const bank=$('.sample-bank',player),audition=$('.sample-auditions',player);
+    bank.replaceChildren();audition.replaceChildren();
+    const message=$('.sample-status',player);
+    let after;
+    const advance=kind=>{
+      if (!auto.checked || document.hidden || !sampler.open || currentSample!==x ||
+          notes.contains(document.activeElement) || $('input',notes).value || words.open || pending.has(x.id)) return;
+      notice.textContent='';
+      if (kind==='original' && after) samples.select(after);
+      else if (playlist().length>1) stepSample(1,true);
+    };
+    const pad=(kind,label,src,segments)=>{
+      const button=el('button',{type:'button',class:'sample-pad '+kind,'aria-pressed':'false'},
+        el('span',{class:'sample-icon','aria-hidden':'true'}),label);
+      const view={button,label:flipped?label.toLowerCase():label,src,message,segments,best:x.best,
+        buttons:[],onEnd:()=>advance(kind)};
+      button.addEventListener('click',()=>{notice.textContent='';samples.select(view);});
+      if (kind!=='tried') bank.append(key(x,button,kind==='original'?'before':'after',label));
+      else {
+        const choices=el('div',{class:'sample-choices',role:'group','aria-label':'Jump to a sound'});
+        for (const [i,s] of segments.entries()) {
+          const b=el('button',{type:'button',class:'sample-pad',text:String(i+1),
+            'aria-label':'Play sound '+(i+1)+' of '+segments.length+(x.best?.[i]?.said?' · '+x.best[i].said:'')});
+          b.addEventListener('click',()=>{notice.textContent='';samples.select(view,s.start);});
+          choices.append(key(x,b,'sound-'+(i+1),'Sound '+(i+1)));
+          view.buttons.push(b);
+        }
+        audition.append(button,choices);
+      }
+      return view;
+    };
+    const before=pad('original',flipped?'The record':'Before',x.clips.before);
+    if (x.clips.after) after=pad('flip',flipped?'The flip':r.decision==='keep'?'After':'EMPI’s pick',x.clips.after);
+    if (x.clips.tour?.segments?.length) pad('tried','What EMPI tried',x.clips.tour.clip,x.clips.tour.segments);
+    updateSampler();
+    sampler.scrollTop=0;
+    if (play) samples.select(before);
+  }
+
+  $('#sample-prev').addEventListener('click',()=>stepSample(-1));
+  $('#sample-next').addEventListener('click',()=>stepSample(1));
+  saved.addEventListener('click',()=>{
+    onlySaved=!onlySaved;
+    if (playlist().includes(currentSample)) updateSampler();
+    else showSample(playlist()[0]);
+  });
+  sampler.addEventListener('keydown',e=>{
+    if (e.target.closest('input,textarea,select') || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key==='ArrowLeft' || e.key==='ArrowRight') {
+      e.preventDefault();
+      stepSample(e.key==='ArrowLeft'?-1:1);
+    }
+  });
+  player.addEventListener('touchstart',e=>{
+    swipe=e.touches.length===1 && !e.target.closest('input,textarea,summary')?e.touches[0]:null;
+  },{passive:true});
+  player.addEventListener('touchcancel',()=>{swipe=null;});
+  player.addEventListener('touchend',e=>{
+    if (!swipe) return;
+    const dx=e.changedTouches[0].clientX-swipe.clientX,dy=e.changedTouches[0].clientY-swipe.clientY;
+    swipe=null;
+    if (Math.abs(dx)>50 && Math.abs(dx)>1.5*Math.abs(dy)) stepSample(dx<0?1:-1);
+  },{passive:true});
+
   async function loadSampler() {
     const ticket=++samplerRequest;
-    samples.stop();
-    const list = $('#sampler-list');
-    list.replaceChildren(el('li',{class:'empty',text:'Loading recordings…'}));
-    let sessions = [];
-    try { ({ sessions = [] } = await api('/api/sampler')); } catch {
+    const status=$('#sample-load');
+    saved.disabled=true; saved.textContent='Favorites'; saved.setAttribute('aria-pressed','false');
+    player.hidden=true; auto.checked=false; onlySaved=false;
+    status.textContent='Loading sounds…';
+    try {
+      const r=await api('/api/sampler');
+      if (ticket!==samplerRequest) return;
+      sessions=r.sessions || [];
+    } catch {
       if (ticket!==samplerRequest) return;
       const retry=el('button',{type:'button',class:'pill',text:'Try again'});
       retry.addEventListener('click',loadSampler);
-      list.replaceChildren(el('li',{class:'empty'},'Couldn’t load recordings. ',retry));
+      status.replaceChildren('Couldn’t load sounds. ',retry);
       return;
     }
-    if (ticket!==samplerRequest) return;
-    list.replaceChildren();
-    if (!sessions.length) { list.append(el('li', { class: 'empty', text: 'No sampler sessions yet.' })); return; }
-    for (const x of sessions) {
-      const r = x.result; const k = r.kept; const flipped = x.kind === 'flip';
-      const STYLE = { loop: 'a loop', chop: 'chop and rearrange', stabs: 'stabs', break: 'a break, re-cut' };
-      const head = flipped ? `${GENRE_NAME[x.genre] || x.genre} flip · ${STYLE[x.style] || x.style}` : `${GENRE_NAME[x.genre] || x.genre} ${x.voice}`;
-      const line = flipped ? `${k.said.charAt(0).toUpperCase()}${k.said.slice(1)}.` : r.decision === 'keep' ? `EMPI kept ${k.said}.` : r.decision === 'ask' ? `EMPI wants your take on ${k.said}.` : 'EMPI preferred the original kit sound.';
-      const why=r.why.charAt(0).toUpperCase()+r.why.slice(1);
-      const detail = flipped
-        ? `${why}. Rhythm similarity ${Math.round(x.source_match * 100)}% · Harmony kept ${Math.round((x.harmony_kept ?? 0) * 100)}%`
-        : `${why}. EMPI tried ${x.tried} sounds from ${x.sources.length} source${x.sources.length > 1 ? 's' : ''} looking for ${x.want.join(', ') || 'the kit'}.`;
-      const row=el('div',{class:'sample-bank',role:'group','aria-label':head});
-      const choices=el('div',{class:'sample-choices',role:'group','aria-label':'Jump to a sound'});
-      const message=el('p',{class:'sample-status',role:'status',hidden:true});
-      const pad = (kind,label,src,segments) => {
-        const button=el('button',{type:'button',class:'sample-pad '+kind,'aria-pressed':'false'},
-          el('span',{class:'sample-icon','aria-hidden':'true'}),label);
-        const view={button,label:flipped?label.toLowerCase():label,src,message,segments,best:x.best,buttons:[]};
-        button.addEventListener('click',()=>samples.select(view));
-        row.append(button);
-        for (const [i,s] of (segments||[]).entries()) {
-          const b=el('button',{type:'button',class:'sample-pad',text:String(i+1),
-            'aria-label':'Play sound '+(i+1)+' of '+segments.length+(x.best?.[i]?.said?' · '+x.best[i].said:'')});
-          b.addEventListener('click',()=>samples.select(view,s.start));
-          choices.append(b);
-          view.buttons.push(b);
-        }
-      };
-      pad('original', flipped ? 'The record' : 'Before', x.clips.before);
-      if (x.clips.after) pad('flip', flipped ? 'The flip' : r.decision === 'keep' ? 'After' : 'EMPI’s pick', x.clips.after);
-      if (x.clips.tour) pad('tried', 'What EMPI tried', x.clips.tour.clip, x.clips.tour.segments);
-      if (choices.childElementCount) row.append(choices);
-      list.append(el('li',{class:'sample-session'},
-        el('h3',{text:head}),row,message,el('p',{text:line}),
-        el('details',{},el('summary',{text:'What EMPI heard'}),el('p',{text:detail})),samplerNote(x)));
-    }
+    if (!sessions.length) {status.textContent='No sampler sessions yet.';return;}
+    status.textContent='';
+    player.hidden=false;
+    showSample(sessions[0]);
   }
+  sampler.addEventListener('close',()=>{
+    samplerRequest++;
+    samples.stop();
+    sessions=[]; currentSample=swipe=null;
+    messages.clear();
+    for (const node of player.querySelectorAll('.sample-bank,.sample-auditions,#sample-message,#sample-words,#sample-result,#sample-title')) node.replaceChildren();
+    player.hidden=true;
+  });
 
   // The versions of the open song, newest first; tap one to open it.
   async function loadVersions() {
@@ -1139,7 +1274,6 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
   $('#jam-parts').addEventListener('click', (e) => jamSteer('parts', e.currentTarget.getAttribute('aria-pressed') !== 'true'));
   $('#jam-auto').addEventListener('click', (e) => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', String(on)); jamSteer('auto', on); });
   $('#open-sampler').addEventListener('click', () => { $('#more').close(); stop(); stopTour(); loadSampler(); $('#sampler').showModal(); });
-  $('#sampler').addEventListener('close', () => { samplerRequest++; samples.stop(); $('#sampler-list').replaceChildren(); });
   $('#open-versions').addEventListener('click', () => { $('#more').close(); loadVersions(); $('#versions').showModal(); });
   // Guest artists: invite an AI artist (an MCP connector link, shown once), see who plays, revoke.
   // The invite to hand over: share it (phone share sheet), copy it, open its page, or scan it.

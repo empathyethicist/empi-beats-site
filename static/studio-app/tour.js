@@ -337,7 +337,11 @@ export function samplerPreview(timeout=12000) {
       if (active() && audio.paused && !audio.ended && entry.started) pause();
     });
     audio.addEventListener('error',failure);
-    audio.addEventListener('ended',()=>{if(current===entry) release();});
+    audio.addEventListener('ended',()=>{
+      if (!active()) return;
+      release();
+      row.onEnd?.();
+    });
     audio.src=row.src+(retry?'?retry='+(++attempt):'');
     entry.resume();
   }

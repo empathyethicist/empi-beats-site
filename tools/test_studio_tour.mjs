@@ -249,6 +249,28 @@ function sampler(t) {
   return {players,row,ready};
 }
 
+test('only the current preview can advance the sampler and only at a natural end',t=>{
+  const {players,row,ready}=sampler(t);
+  const samples=samplerPreview();
+  t.after(samples.stop);
+  let advances=0;
+  row.onEnd=()=>advances++;
+  samples.select(row);
+  ready(players[0]);
+  samples.pause();
+  players[0].dispatchEvent(new Event('ended'));
+  assert.equal(advances,0);
+  samples.stop();
+  samples.select(row);
+  ready(players[1]);
+  players[0].dispatchEvent(new Event('ended'));
+  assert.equal(advances,0);
+  players[1].dispatchEvent(new Event('ended'));
+  players[1].dispatchEvent(new Event('ended'));
+  assert.equal(advances,1);
+  assert.ok(players[1].reset && !players[1].src);
+});
+
 test('tapping a numbered pad can start cold and switching sides releases its light and audio',t=>{
   const {players,row,ready}=sampler(t);
   const ctl=samplerPreview();

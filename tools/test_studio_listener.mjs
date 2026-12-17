@@ -28,7 +28,7 @@ test('Studio keeps the recorder between the face and Projects, outside the live 
 
 test('the sampler shows its local illustration above sessions without loading media',()=>{
   const sheet=source('index.html').match(/<dialog id="sampler"[\s\S]*?<\/dialog>/)[0];
-  assert.match(sheet,/<svg id="sampler-bench"[^>]*role="img"[^>]*aria-label="[^"]+"[\s\S]*<\/svg>[\s\S]*id="sampler-list"/);
+  assert.match(sheet,/<svg id="sampler-bench"[^>]*role="img"[^>]*aria-label="[^"]+"[\s\S]*<\/svg>[\s\S]*class="sample-bank"/);
   assert.doesNotMatch(sheet,/<(?:audio|video|image|img)\b|href="(?!#)/);
 });
 
