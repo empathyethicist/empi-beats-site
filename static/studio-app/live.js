@@ -6,12 +6,18 @@ const label=s=>s[0].toUpperCase()+s.slice(1).replaceAll('_',' ');
 const db=n=>(n>0?'+':'')+n+' dB';
 const sec=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 const actions={
+  practicing:'Rehearsing the take',verifying:'Checking the listening copy',recording:'Recording the take',
   writing:'Writing the arrangement',rendering:'Rendering the parts',arranging:'Shaping the sections',
   balancing:'Balancing the parts',mastering:'Mastering the take',checking:'Listening to the master',
   structure:'Checking the arrangement',quality:'Checking audio quality',character:'Checking the sound',
   references:'Comparing reference tracks',saving:'Saving the take',finished:'The take is ready',
   failed:'This take stopped early',stopped:'The session ended',interrupted:'Waiting for EMPI',superseded:'A new take has started',
 };
+export function recorderLabel(t,connected) {
+  if (!t?.mode || !connected) return '';
+  if (t.active) return t.mode==='record'?'Recording':'Practice';
+  return t.recorded?'Recorded':'';
+}
 export function action(e) {
   switch (e.phase) {
     case 'measuring':return 'Measuring the '+e.lane;
@@ -26,6 +32,8 @@ function detail(t,e) {
   const description=changed.length?changed.map(l=>label(l.lane)).join(', ')+' changed since take '+(t.number-1)+'.':
     s.lanes.reduce((n,l)=>n+l.notes,0).toLocaleString()+' notes and hits across '+s.lanes.length+' tracks.';
   switch(t.phase) {
+    case 'recording':return e.reason==='resolved_revision'?'EMPI heard the change work and is keeping this take from the first bar.':'EMPI is keeping this performance from the first bar.';
+    case 'verifying':return 'EMPI is listening before deciding whether to record.';
     case 'rendering':return 'You can start listening as the first bars arrive.';
     case 'arranging':return 'The rough take is in. EMPI is bringing parts in and out.';
     case 'measuring':return e.level==null?'Checking for silence.':label(e.lane)+' measures '+e.level+' LUFS before the mix.';
@@ -194,7 +202,15 @@ export function liveStudio({stop,asks,groups,openProject,artist,onAuth,pinned}) 
     if (!r.ok) throw Error(result.error || 'Try again.');
     return result;
   };
-  const mixing=mixingRoom({post,artist,stopOther:()=>{monitor.stop();draw();}});
+  const mixing=mixingRoom({post,artist,note:openNote,listen:showChat,stopOther:()=>{monitor.stop();draw();}});
+  function light() {
+    const name=recorderLabel(monitor.take,connected);
+    const lamp=$('live-recorder');
+    lamp.hidden=!name;
+    if (lamp.textContent!==name) lamp.textContent=name;
+    lamp.toggleAttribute('data-lit',name==='Recording');
+    $('rejoin').toggleAttribute('data-recording',recorderLabel(current,connected)==='Recording');
+  }
   function draw() {
     cancelAnimationFrame(tick);
     if (!room.open || !monitor.take) return;
@@ -251,7 +267,7 @@ export function liveStudio({stop,asks,groups,openProject,artist,onAuth,pinned}) 
   function select(name) {
     selected=name;
     for (const row of rows) row.button.setAttribute('aria-pressed',String(row.lane===selected));
-    $('live-open-note').setAttribute('aria-label','Leave a note on '+(name||'the whole mix'));
+    $('live-open-note').setAttribute('aria-label','Chat with EMPI about what’s playing');
   }
   function build(t) {
     rows=t.score.lanes.map(({lane})=>{
@@ -281,7 +297,10 @@ export function liveStudio({stop,asks,groups,openProject,artist,onAuth,pinned}) 
     notice='';
     monitor.seek(monitor.take.score.ends[bar-2]||0);
   }
+
+  const tried=new Set();
   function closeForm() {
+    $('live-send-state').textContent='';
     $('live-note').hidden=true;
     $('live-text').value='';
     target=null;
@@ -289,19 +308,43 @@ export function liveStudio({stop,asks,groups,openProject,artist,onAuth,pinned}) 
   function receipts(t) {
     const list=$('live-receipts');
     const notes=artist?(t.changes||[]).map(change=>({change,lane:change.lane,bar:change.bar})):(t.notes||[]);
-    const serial=JSON.stringify([t.id,notes,!!t.project]);
+    const serial=JSON.stringify([t.id,notes,!!t.project,[...tried]]);
     if (serial!==receiptKey) {
       receiptKey=serial;
-      list.replaceChildren();
-      for (const n of notes.slice().reverse()) {
+      const follow=list.scrollHeight-list.scrollTop-list.clientHeight<45 || !list.children.length;
+      // Keep existing message nodes and focus when only a later reply changed.
+      const keep=new Set();
+      for (const n of notes) {
+        const key=n.nonce||n.change.key;
+        keep.add(key);
+        const existing=list.querySelector('[data-message="'+key+'"]');
+        const signature=JSON.stringify([n,!!t.project,tried.has(key)]);
+        if (existing?._signature===signature) continue;
         const item=make('li');
+        item.dataset.message=key;
+        item._signature=signature;
         const change=n.change;
-        const info=make('span','Bar '+n.bar+' · '+label(n.lane||'mix')+
-          (artist?'':' · '+nameOf(n.rev)+' — '+n.text));
-        const caption=change?.state==='ready'?'Dry tracks · '+label(change.lane)+' '+db(change.db):
-          change?.state==='preparing'?'Preparing a comparison…':t.project?'Saved with the project':'Queued for EMPI';
-        info.append(make('small',caption));
-        item.append(info);
+        const part=label(n.lane||'mix');
+        const context='Bar '+n.bar+' · '+part;
+        const user=make('div','','note');
+        const message=make('div','','bubble');
+        const heard=artist?'':n.loop?'Loop, pass '+n.loop.pass+(n.loop.solo?' · Solo':''):nameOf(n.rev);
+        if (!artist) {
+          message.append(make('span','You · '+context+' · '+heard,'bar-at'),make('p',n.text));
+          user.append(message);
+          item.append(user);
+        }
+        const reply=make('div','','change reply');
+        const avatar=make('img','','face');
+        avatar.src='img/empi-neutral.png';avatar.alt='';
+        const info=make('div','','bubble');
+        const response=tried.has(key)?'I tried '+db(n.tryDb)+' on the '+n.lane+' in your private loop.':
+          change?.state==='ready'?context+' · Compare the dry tracks with '+db(change.db)+' on the '+n.lane+'.':
+          change?.state==='preparing'?'Preparing a comparison for bar '+n.bar+'…':
+          t.project?'Saved with the project.':n.loop?'I’ve got your note on pass '+n.loop.pass+', bar '+n.bar+'.':
+          'I’ve got your note on bar '+n.bar+'.';
+        info.append(make('span','EMPI','bar-at'),make('p',response));
+        reply.append(avatar,info);item.append(reply);
         if (change?.state==='ready') {
           const play=make('button','Compare','pill');
           play.type='button';
@@ -311,10 +354,11 @@ export function liveStudio({stop,asks,groups,openProject,artist,onAuth,pinned}) 
             notice='';wanted=null;
             mixing.pause();monitor.compare(change);
           };
-          item.append(play);
+          info.append(play);
         }
         if (!artist && !t.project) {
-          const undo=make('button','Undo','pill');
+          const undo=make('button','Withdraw');
+          undo.setAttribute('aria-label','Withdraw note on bar '+n.bar);
           undo.type='button';
           undo.onclick=async()=>{
             undo.disabled=true;
@@ -325,10 +369,12 @@ export function liveStudio({stop,asks,groups,openProject,artist,onAuth,pinned}) 
               item.remove();output('Note withdrawn.');
             } catch {undo.disabled=false;output('Couldn’t withdraw that note.');}
           };
-          item.append(undo);
+          message.firstChild.append(undo);
         }
-        list.append(item);
+        if (existing) existing.replaceWith(item);else list.append(item);
       }
+      for (const el of [...list.children]) if (!keep.has(el.dataset.message)) el.remove();
+      if (follow) list.scrollTop=list.scrollHeight;
     }
     const answer=wanted && notes.find(n=>n.nonce===wanted)?.change;
     if (answer?.state==='ready') {
@@ -341,11 +387,13 @@ export function liveStudio({stop,asks,groups,openProject,artist,onAuth,pinned}) 
     if (!room.open || !t) return;
     if (monitor.take?.id!==t.id || !rows.length) {
       closeForm();
+      tried.clear();
       build(t);
       notice='';
     }
     monitor.update(t);
     mixing.update(t);
+    light();
     const last=t.events.at(-1);
     const event=last?.phase===t.phase?last:{phase:t.phase};
     $('live-cue').hidden=!t.score.moments?.length;
@@ -398,13 +446,22 @@ export function liveStudio({stop,asks,groups,openProject,artist,onAuth,pinned}) 
   }
   function change(t) {
     current=t;
+    light();
     const btn=$('rejoin');
     btn.hidden=!t || ['stopped','failed','interrupted'].includes(t.phase);
     if (t) btn.textContent=t.active?'Live · '+action(t.events.at(-1)):'Listen back · Take '+t.number;
     if (!room.open) return;
-    if (!t) { room.close();return; }
+    if (!t) {
+      if (!artist && $('live-text').value) {
+        mixing.dispose();monitor.stop();
+        $('live-send-state').textContent='That take ended. Your draft is still here.';
+        $('live-recorder').hidden=true;
+        return;
+      }
+      room.close();return;
+    }
     if (monitor.take?.id===t.id) return render(t);
-    if (!monitor.playing && !target && !mixing.busy) return join(t);
+    if (!monitor.playing && !target && !textBox.value && !mixing.busy) return join(t);
     next=t;
     $('live-next').textContent='Join take '+t.number;
     $('live-next').hidden=false;
@@ -439,10 +496,10 @@ export function liveStudio({stop,asks,groups,openProject,artist,onAuth,pinned}) 
       if (!stamp) mixing.clock(reply.clock,Date.now()-started);
       stamp=reply.stamp;
       if (!reply.unchanged) change(reply.take);
-      else if (recovered) draw();
+      else if (recovered) {light();draw();}
       if (first && (current?.active || (pinned && current?.room)) && !document.querySelector('dialog[open]')) {join(current);return true;}
     } catch {
-      if (request===ctrl) {connected=false;mixing.pause();draw();}
+      if (request===ctrl) {connected=false;light();mixing.pause();draw();}
       wait=2400;
     } finally {
       clearTimeout(timeout);
@@ -461,7 +518,7 @@ export function liveStudio({stop,asks,groups,openProject,artist,onAuth,pinned}) 
   $('live-play').onclick=()=>{
     mixing.pause();
     notice='';
-    if (monitor.playing || monitor.offer) {monitor.stop();draw();} else monitor.play();
+    if (monitor.playing || monitor.offer) {monitor.stop();draw();} else {showChat(false);monitor.play();}
   };
   $('live-bar').oninput=event=>seek(Number(event.target.value));
   $('live-mix').onchange=event=>{notice='';monitor.select(event.target.value);draw();};
@@ -470,30 +527,83 @@ export function liveStudio({stop,asks,groups,openProject,artist,onAuth,pinned}) 
     const id=monitor.take.project, bar=monitor.bar;
     room.close();openProject(id,bar);
   };
-  $('live-open-note').onclick=()=>{
-    const bar=monitor.bar, rev=monitor.rev;
-    target={take:monitor.take.id,lane:selected,bar,rev};
+  const textBox=$('live-text'), composer=$('live-note'), sendState=$('live-send-state');
+  function stereoMoment() {
+    const t=monitor.take,rev=monitor.rev;
+    if (!t || monitor.comparison || !rev || t.audio[rev]?.error) return;
+    const bar=barAt(t.score.ends,monitor.position());
+    if (t.audio[rev]?.frames>(t.score.ends[bar-2]||0)) return {take:t.id,lane:selected,bar,rev};
+  }
+  function pin(moment) {
+    if (!moment || target) return;
+    target=moment;
     nonce=crypto.randomUUID().replaceAll('-','');
-    $('live-target').textContent='Bar '+bar+' · '+label(selected||'mix')+' · '+nameOf(rev);
-    $('live-note').hidden=false;
-    $('live-text').focus();
+    const {bar,lane,rev,loop}=moment;
+    $('live-target').textContent='Bar '+bar+' · '+label(lane||'mix')+' · '+
+      (loop?'Loop, pass '+loop.pass+(loop.solo?' · Solo':''):nameOf(rev));
+  }
+  function here() {
+    return mixing.playing?mixing.moment():stereoMoment();
+  }
+  function showChat(loop) {
+    if (artist || target || textBox.value || !room.open) return;
+    const anchor=loop?$('mix-room'):$('live-open-note').parentElement;
+    if (anchor.nextElementSibling!==$('live-chat')) anchor.after($('live-chat'));
+    $('live-target').textContent='Following playback';
+    composer.hidden=false;
+  }
+  function openNote(moment) {
+    if (!moment || textBox.readOnly) return;
+    if (!textBox.value) target=null;
+    pin(moment);
+    const anchor=target.loop?$('mix-room'):$('live-open-note').parentElement;
+    anchor.after($('live-chat'));
+    composer.hidden=false;
+    textBox.focus({preventScroll:true});
+    composer.scrollIntoView({block:'center'});
+  }
+  $('live-open-note').onclick=()=>openNote(here());
+  $('live-cancel').onclick=()=>{
+    if (!textBox.readOnly) {closeForm();if (!current) room.close();}
   };
-  $('live-cancel').onclick=closeForm;
-  $('live-note').onsubmit=async e=>{
+  textBox.oninput=()=>{
+    if (!textBox.value) {
+      target=null;
+      $('live-target').textContent='Following playback';
+    } else if (!target) pin(here());
+  };
+  textBox.onkeydown=e=>{
+    if (e.key==='Enter' && !e.shiftKey && !e.isComposing) {e.preventDefault();composer.requestSubmit();}
+  };
+  composer.onsubmit=async e=>{
     e.preventDefault();
-    const text=$('live-text').value.trim();
-    if (!target || !text) return;
+    const text=textBox.value.trim();
+    if (textBox.readOnly || !text) return;
+    if (!target) pin(here());
+    if (!target || current?.id!==target.take) {
+      sendState.textContent='Waiting for audio from this take. Your message is still here.';
+      return;
+    }
     const button=e.target.querySelector('[type=submit]'), sent=target;
-    button.disabled=true;
+    button.disabled=textBox.readOnly=true;
+    sendState.textContent='Sending…';
     try {
-      const result=await post('note',{...target,nonce,text});
+      const result=await post('note',{...sent,nonce,text});
       if (sent!==target) return;
-      closeForm();
-      wanted=result.change?.state==='preparing' || result.change?.state==='ready'?result.note.nonce:null;
-      output(wanted?'Preparing bar '+result.note.bar+' for comparison.':'EMPI has your note for the next take.');
-      if (monitor.take) receipts(monitor.take);
-    } catch (error) {output(error.message);}
-    finally {button.disabled=false;}
+      const n=result.note;
+      textBox.value='';target=null;sendState.textContent='';
+      $('live-target').textContent='Following playback';
+      if (sent.loop && mixing.audition(n)) tried.add(n.nonce);
+      wanted=['preparing','ready'].includes(result.change?.state)?n.nonce:null;
+      // Use the confirmed receipt immediately. The long poll may arrive first.
+      if (monitor.take?.id===sent.take) {
+        const t=monitor.take, notes=t.notes||[];
+        receipts(notes.some(x=>x.nonce===n.nonce)?t:{...t,notes:[...notes,{...n,change:result.change}]});
+        const list=$('live-receipts');list.scrollTop=list.scrollHeight;
+        composer.scrollIntoView({block:'nearest'});
+      }
+    } catch (error) {if (sent===target) sendState.textContent=error.message;}
+    finally {button.disabled=textBox.readOnly=false;}
   };
   const invite=$('live-invite'), audience=$('live-audience'), allow=$('live-allow'), share=$('live-share');
   let viewers=[], choosing=null;

@@ -45,7 +45,15 @@ export function parts(room,bytes) {
   return room.sizes.map(n=>bytes.slice(at,at+=n));
 }
 
-export function mixingRoom({post,stopOther,artist}) {
+// The loop and the stereo player run independently. Follow the engine's
+// playback position and tempo map, even when the two bars differ in length.
+export function loopBar(ends,r,progress) {
+  const start=ends[r.bar-2]||0;
+  const frame=start+Math.min(r.frames-1,Math.floor(progress*r.frames));
+  return Math.min(r.last,ends.findIndex(end=>frame<end)+1);
+}
+
+export function mixingRoom({post,stopOther,artist,note,listen}) {
   let take,r,lane,preview,anchor,comparing=false,solo=false,saving=false;
   let alternative=null, earlier=false;
   let engine,ctx,loading,playing=false,epoch=0,clockOffset=0;
@@ -86,6 +94,8 @@ export function mixingRoom({post,stopOther,artist}) {
     $('compare').setAttribute('aria-pressed',String(comparing));
     $('compare').disabled=!preview && !r.sequence;
     $('compare').textContent=comparing && (preview || r.sequence)?'Back to mix':'Hear EMPI only';
+    $('note').hidden=artist || !take.active;
+    $('note').disabled=!playing || saving;
     $('apply').hidden=artist || !take.active;
     $('apply').disabled=!preview || comparing || saving || anchor!==r.sequence+'/'+r.pass || r.sequence>=200;
     $('undo').textContent=r.lastMove?'Undo '+label(r.lastMove):'Undo move';
@@ -156,7 +166,7 @@ export function mixingRoom({post,stopOther,artist}) {
       apply();
       await player.play();
       if (token!==epoch) return;
-      loading=null;playing=true;tell('');refresh();
+      loading=null;playing=true;tell('');refresh();listen?.(true);
     } catch {
       if (token===epoch) {pause();tell('Loop unavailable. Retry or use the stereo player below.');}
     } finally { clearTimeout(timeout); }
@@ -173,6 +183,26 @@ export function mixingRoom({post,stopOther,artist}) {
       tell('Shared in this room. The recording is unchanged.');
     } catch (e) {if (take?.id===id) tell(e.message);}
     finally {if (take?.id===id) {saving=false;refresh();}}
+  }
+  function moment() {
+    if (!playing || artist || !take?.active) return;
+    const pass=(earlier?alternative:r).pass;
+    const loop={pass,sequence:r.sequence,solo,heard:comparing?'empi':preview?'private':'room'};
+    return {take:take.id,lane,bar:loopBar(take.score.ends,r,$('progress').value),rev:'mix'+pass,loop};
+  }
+  $('note').onclick=()=>note(moment());
+  function audition(n) {
+    if (!n.loop || !n.tryDb || n.take!==take?.id || !playing || !take.active || saving ||
+        lane!==n.lane || r.pass!==n.loop.pass || r.sequence!==n.loop.sequence ||
+        comparing || solo!==n.loop.solo || n.loop.heard!=='room' || preview) return false;
+    const from=r.edits[lane]||flat;
+    const gainDb=from.gainDb+n.tryDb;
+    if (gainDb>6 || gainDb< -18) return false;
+    anchor=r.sequence+'/'+r.pass;
+    preview={...from,gainDb};
+    tell('Trying '+label(lane)+' '+signed(n.tryDb)+' dB on this loop. Only you hear it. Reset to undo.');
+    refresh();
+    return true;
   }
   $('start').onclick=start;
   $('part').onchange=e=>{lane=e.target.value;refresh();};
@@ -218,6 +248,6 @@ export function mixingRoom({post,stopOther,artist}) {
     if (preview && anchor!==r.sequence+'/'+r.pass && !saving) tell('New mix in the room. Reset to hear it before sharing.');
     refresh();
   }
-  return {update,pause,dispose,get busy(){return !!(playing||loading||preview);},
+  return {update,pause,dispose,audition,moment,get playing(){return playing;},get busy(){return !!(playing||loading||preview);},
     clock:(now,trip)=>{if (Number.isFinite(now) && trip<1800) clockOffset=now+trip/2-Date.now();}};
 }

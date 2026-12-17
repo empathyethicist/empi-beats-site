@@ -487,3 +487,27 @@ a.pill { display: inline-flex; align-items: center; text-decoration: none; }
 #android-check summary { cursor: pointer; padding: 12px 0; color: var(--color-muted); font-size: .9rem; }
 #android-sha { display: block; user-select: all; font-size: .86rem; }
 #mix-room [data-pads] { margin-top: 9px; width: 100%; }
+
+/* The same conversation layout follows the music in Projects and Live. */
+.notes { grid-column: 1 / -1; width: min(100%, 720px); margin-inline: auto; }
+.conversation {
+  max-height: min(42dvh, 32rem); overflow-y: auto; overscroll-behavior: contain;
+  padding: 4px 3px; margin: 0; list-style: none; scrollbar-width: thin;
+  overflow-wrap: anywhere; font-size: 15px; line-height: 1.45;
+}
+.conversation .note { display: flex; justify-content: end; margin: 10px 0; }
+.conversation .reply { grid-template-columns: 30px minmax(0,1fr); gap: 10px; margin: 10px 0; }
+.conversation .face { width: 30px; height: 30px; margin-top: 2px; }
+.conversation .bubble { width: fit-content; max-width: 91%; border-radius: 5px 17px 17px; padding: 10px 14px; }
+.conversation .note .bubble { border-radius: 17px 5px 17px 17px; background: #413020; }
+.conversation .note .bar-at { color: #f5c88a; }
+.conversation .bubble p { white-space: pre-wrap; }
+.conversation .pill { min-height: 40px; margin: 6px 6px 0 0; padding-inline: 12px; font-size: 14px; }
+.composer { margin-top: 8px; scroll-margin-bottom: calc(var(--transport-h) + 18px); }
+.message-line, .note-context { display: flex; align-items: center; gap: 8px; }
+.note-context { min-height: 36px; margin-bottom: 5px; flex-wrap: wrap; font-size: 14px; color: var(--color-muted); }
+.note-context select { min-height: 40px; min-width: 0; padding: 4px 7px; border-radius: 9px; border: 1px solid var(--color-rule); background: var(--color-paper-2); color: var(--color-ink); font: inherit; appearance: auto; }
+.note-context > :first-child { margin-right: auto; }
+.message-line textarea { flex: 1; min-width: 0; min-height: 46px; max-height: 112px; padding: 11px 14px; resize: vertical; field-sizing: content; color: var(--color-ink); background: var(--color-paper-2); border-radius: 19px; border: 1px solid var(--color-rule); font: 16px/1.4 var(--font-body); }
+.message-line .pill { min-height: 46px; font-weight: 600; }
+.composer p:empty { display: none; }

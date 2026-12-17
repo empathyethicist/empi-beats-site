@@ -231,3 +231,26 @@ test('reject partial stem windows and overlong mobile loops before decoding',()=
   assert.throws(()=>parts(r,new ArrayBuffer(69)));
   assert.throws(()=>parts({...r,frames:44100*9},new ArrayBuffer(70)));
 });
+
+test('the red light follows EMPI only during a connected recording',async()=>{
+  const {recorderLabel}=await import('../static/studio-app/live.js');
+  const t={mode:'practice',active:true};
+  assert.equal(recorderLabel(t,true),'Practice');
+  t.mode='record';
+  assert.equal(recorderLabel(t,true),'Recording');
+  assert.equal(recorderLabel(t,false),'');
+  t.active=false;
+  assert.equal(recorderLabel(t,true),'');
+  t.recorded=true;
+  assert.equal(recorderLabel(t,true),'Recorded');
+  assert.equal(recorderLabel({active:true},true),'');
+});
+
+test('note on loop follows the actual tempo map, even on the last frame',async()=>{
+  const {loopBar}=await import('../static/studio-app/mixing.js');
+  const ends=[200,320,400,520], room={bar:2,last:3,frames:200};
+  assert.equal(loopBar(ends,room,0),2);
+  assert.equal(loopBar(ends,room,.55),2);
+  assert.equal(loopBar(ends,room,.6),3);
+  assert.equal(loopBar(ends,room,1),3);
+});

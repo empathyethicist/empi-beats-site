@@ -101,6 +101,8 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
   // ---- project ----
   async function open(id) {
     $('#open-export').disabled = true;
+    stashDraft();
+    $('#note-form').hidden=true;
     const ticket = ++S.opening;
     stop(); S.player?.dispose(); S.player = null; S.project = null;
     S.mixChannel=null;
@@ -310,8 +312,9 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
     try {
       const { feedback = [], replies = [] } = await api(`/api/feedback?project=${id}`);
       if (id !== S.project?.id) return;
-      if (!feedback.length) list.append(el('li', { class: 'empty', text: 'No notes yet. Tap Note while it plays.' }));
+      if (!feedback.length && !list.children.length) list.append(el('li', { class: 'empty', text: 'Start typing to pin a message to the bar you hear.' }));
       for (const f of feedback) { addNote(f); const r = replies.find((x) => x.to === `${f.project}:${f.at}`); if (r) addReply(r); }
+      list.scrollTop=list.scrollHeight;
     } catch (e) { if (id!==S.project?.id) return; list.append(el('li', { class: 'state', text: `Notes did not load (${e.message}).` })); }
   }
   const VERDICT = { love: 'Love it', fine: 'Fine', fix: 'Needs work' };
@@ -338,8 +341,11 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
   }
   function addNote(f) {
     const list = $('#notes'); list.querySelector('.empty')?.remove();
-    list.append(el('li', { class: 'note' }, el('span', { class: 'you', 'aria-hidden': 'true', text: 'You' }),
-      el('div', { class: 'bubble' }, el('span', { class: 'bar-at', text: `Bar ${f.bar}` }), f.verdict ? el('p', { class: 'v', text: `${VERDICT[f.verdict]}${f.lane ? `, ${LANE_NAME[f.lane]}` : ''}` }) : '', f.text ? el('p', { text: f.text }) : '')));
+    const context=['You','Bar '+f.bar,f.lane && LANE_NAME[f.lane],f.live_loop && 'Pass '+f.live_loop.pass].filter(Boolean);
+    list.append(el('li', {class:'note'},el('div',{class:'bubble'},
+      el('span',{class:'bar-at',text:context.join(' · ')}),
+      f.verdict ? el('p',{class:'v',text:VERDICT[f.verdict]}) : '',
+      f.text ? el('p',{text:f.text}) : '')));
   }
 
   // ---- audio ----
@@ -458,6 +464,7 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
     const stamp = publicRoom ? Math.floor(t) : bar;
     if (once || lastDisplay !== stamp) {
       lastDisplay = stamp;
+      if (!editing && !publicRoom && !artist) $('#note-bar').textContent='Bar '+bar;
       $('#bar-now').textContent = publicRoom ? clock(t) : String(bar);
       $('#bar-now').setAttribute('aria-label',publicRoom ? clock(t) : 'Bar '+bar);
       if (publicRoom) {
@@ -492,44 +499,64 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
   }
 
   // ---- note ----
-  function buildNoteLanes() {
-    const fs = $('#note-lanes'); fs.querySelectorAll('label').forEach((n) => n.remove());
-    for (const l of (S.project.lanes || []).map((x) => x.lane)) fs.append(el('label', {}, el('input', { type: 'radio', name: 'lane', value: l }), el('span', { text: LANE_NAME[l] })));
-  }
-  // A dismissed note can be resumed at this bar, in this tab only.
-  const drafts=new Map();
+  const drafts=new Map(), composer=$('#note-form');
   let editing;
-  function openNote() {
-    if (!S.project) return;
-    const bar=writtenBar(now());
-    const key=S.project.id+':'+bar;
-    editing={key,project:S.project.id,bar};
-    const form=$('#note-form');
-    form.reset();
-    const draft=drafts.get(key);
-    if (draft) for (const [name,value] of draft.fields) {
-      if (form.elements.namedItem(name)) form.elements.namedItem(name).value=value;
-    }
-    $('#note-bar').textContent = 'bar '+bar;
-    $('#note-state').textContent = '';
-    $('#note-state').removeAttribute('data-error');
-    $('#note').showModal();
+  function buildNoteLanes() {
+    const parts=$('#note-lanes');
+    parts.replaceChildren(new Option('Mix',''));
+    for (const {lane} of S.project.lanes||[]) parts.add(new Option(LANE_NAME[lane],lane));
+    composer.hidden=false;
+    $('#note-bar').textContent='Bar '+writtenBar(now());
   }
-  $('#note').addEventListener('close',()=>{
-    if (!editing) return;
-    const fields=new FormData($('#note-form'));
-    if ([...fields.values()].some(v=>v.trim())) drafts.set(editing.key,{fields,editing});
-    else drafts.delete(editing.key);
+  function stashDraft() {
+    if (editing) {
+      const fields=new FormData(composer);
+      if ([...fields.values()].some(v=>v.trim())) drafts.set(editing.key,{fields,editing});
+      else drafts.delete(editing.key);
+    }
     editing=null;
+    composer.reset();
+    $('#note-state').textContent='';
+  }
+  function pinBar() {
+    if (!S.project || !S.map || editing) return;
+    const bar=writtenBar(now()), key=S.project.id+':'+bar;
+    editing={key,project:S.project.id,bar};
+    $('#note-bar').textContent='Bar '+bar;
+    if (!$('#note-lanes').value) $('#note-lanes').value=(S.solo.size===1?[...S.solo][0]:S.mixChannel) || '';
+  }
+  function openNote() {
+    if (!S.project || !S.map || composer.hidden || $('#note-send').disabled) return;
+    if (editing && editing.bar!==writtenBar(now()) && !$('#note-text').value) stashDraft();
+    pinBar();
+    const draft=drafts.get(editing.key);
+    if (draft) {
+      for (const [name,value] of draft.fields) composer.elements.namedItem(name).value=value;
+      drafts.delete(editing.key);
+    }
+    $('#note-text').focus({preventScroll:true});
+    composer.scrollIntoView({block:'center',behavior:reduceMotion?'instant':'smooth'});
+  }
+  composer.addEventListener('input',()=>{
+    if (!$('#note-text').value && !$('#note-lanes').value && !composer.elements.verdict.value) {
+      editing=null;
+      $('#note-bar').textContent='Bar '+writtenBar(now());
+    } else pinBar();
   });
+  $('#note-lanes').addEventListener('change',pinBar);
+  $('#note-text').onkeydown=e=>{
+    if (e.key==='Enter' && !e.shiftKey && !e.isComposing) {e.preventDefault();composer.requestSubmit();}
+  };
   $('#note-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (composer.hidden || $('#note-send').disabled) return;
+    pinBar();
     const view=editing;
     if (!view || view.project!==S.project?.id) return;
     const f = new FormData(e.target); const btn = $('#note-send'); const st = $('#note-state');
     const body = { project: view.project, bar: view.bar, lane: f.get('lane') || null, verdict: f.get('verdict') || null, text: (f.get('text') || '').trim() };
     if (!body.verdict && !body.text) { st.textContent = 'Pick how it is, or say something.'; st.setAttribute('data-error', ''); return; }
-    btn.disabled = true; btn.textContent = 'Sending';
+    btn.disabled = true; $('#note-text').readOnly=true; btn.textContent = 'Sending';
     try {
       const r = await api('/api/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
       if (drafts.get(view.key)?.editing===view || view===editing) drafts.delete(view.key);
@@ -537,13 +564,18 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
       addNote(r.record);
       if (r.reply) addReply(r.reply);
       if (view!==editing) return;
-      st.textContent = r.reply ? 'EMPI answered below.' : 'EMPI has it.';
+      const list=$('#notes');
+      list.scrollTop=list.scrollHeight;
+      st.textContent=r.reply?'':'Sent to EMPI';
       st.removeAttribute('data-error');
+      editing=null;
       e.target.reset();
-      setTimeout(() => { if (view===editing) $('#note').close(); }, 700);
+      $('#note-bar').textContent='Bar '+writtenBar(now());
+      if (composer.getBoundingClientRect().bottom>$('.transport').getBoundingClientRect().top)
+        composer.scrollIntoView({block:'end'});
     }
     catch (err) { if (view!==editing) return; st.textContent = `Not sent (${err.message}). Try again.`; st.setAttribute('data-error', ''); }
-    finally { btn.disabled = false; btn.textContent = 'Send to EMPI'; }
+    finally { btn.disabled = false; $('#note-text').readOnly=false; btn.textContent = 'Send'; }
   });
 
   // EMPI’s Listen Room. One decision per swipe. Pairs shuffle here.
