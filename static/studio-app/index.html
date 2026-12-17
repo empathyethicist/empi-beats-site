@@ -504,7 +504,10 @@
 
 <dialog id="library" class="sheet" aria-labelledby="library-h">
   <div class="sheet-head"><h2 id="library-h">Projects</h2><button class="pill" type="button" data-close>Close</button></div>
-  <input type="search" id="search-tracks" aria-label="Find a recording" placeholder="Find a recording" hidden>
+  <div class="library-filters">
+    <select id="project-genre" aria-label="Filter projects by genre" hidden></select>
+    <input type="search" id="search-tracks" aria-label="Find a recording" placeholder="Find a recording" hidden>
+  </div>
   <p class="form-state" id="search-summary" role="status" hidden></p>
   <ol id="project-list" class="project-list"></ol>
 </dialog>

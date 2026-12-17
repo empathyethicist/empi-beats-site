@@ -2,7 +2,7 @@
   {
     "id": "brain",
     "label": "AI brain",
-    "name": "Choosing what to play",
+    "name": "What happens before the first note?",
     "anchor": [
       -3.5,
       22,
@@ -17,18 +17,18 @@
       -0.23,
       0.13
     ],
-    "summary": "EMPI chooses a musical direction. It can try a new idea, return to a part that still needs work, or take a break.",
-    "example": "The hook needs more weight. What if the bass waits until bar nine?",
+    "summary": "EMPI keeps track of elapsed time, available energy and what it has learned. Those signals meet when it decides what to try next.",
+    "example": "If practicing a groove helps explain other rhythms, keep exploring it. If progress stalls, go looking for new material.",
     "systems": [
       [
         1,
         "Autonomous Creative Nervous System",
-        "Coordinates timing and passes measured signals between systems. The continuous scheduler has a separate on switch. Studio sessions can run while it is off."
+        "The scheduler reads elapsed time, energy and the direction suggested by motivation. It records both the chosen activity and when to check again. Studio can run an individual rehearsal while this continuous cycle is paused."
       ],
       [
         3,
         "Motivation System",
-        "Estimates where practice is likely to teach EMPI something. Repeating an identical take or making random changes gives little evidence of progress."
+        "Tests how much recent practice helps explain other sessions kept aside for comparison. Progress favors creation. A plateau makes discovery more attractive."
       ]
     ]
   },
@@ -56,12 +56,12 @@
       [
         5,
         "Auditory System",
-        "Compares timing, pitch, loudness and frequency content across tracks. A recording and its separate parts answer different listening questions."
+        "Measures pitch, timing and the frequencies shared by instruments. Listening to separate tracks reveals which part arrives late or covers another. Listening to the master reveals the combined effect."
       ],
       [
         8,
         "Producer Evaluation System",
-        "Checks the craft of a take and compares it with musical references. Audiobox and CLAP supply measurements. A score can point to a problem while the final listening judgment stays with Dylan."
+        "Checks the recorded result for timing, space, changes in energy and delivery problems. A diagnosis can send one part back for revision. Reference comparisons and trained audio models contribute separate observations."
       ]
     ]
   },
@@ -89,17 +89,17 @@
       [
         4,
         "Musical Memory System",
-        "Separates what happened in a session, how to perform a skill, musical knowledge and the recurring choices that shape EMPI’s sound."
+        "Stores a replayable score, sequences of musical moves, patterns learned across sessions and a collection of distinctive performances. At rest, patterns from recent work feed back into motivation."
       ],
       [
         12,
         "Knowledge & Craft System",
-        "Organizes musical vocabulary, harmony, patterns and mixing techniques. EMPI can draw rhythm and harmony from different traditions."
+        "Organizes techniques and musical vocabulary by the job each part does. A drum pattern from one tradition can meet harmony from another. The resulting sound guides the engineering."
       ],
       [
         13,
         "Persistence Substrate",
-        "Keeps the records behind a performance, including versions, settings and fingerprints of the files. Those fingerprints let us check a replay exactly."
+        "Saves state across sessions. A timestamp lets the energy system account for a long break. A fingerprint of a recording lets the studio check a replay down to the last byte."
       ]
     ],
     "insideAim": [
@@ -125,18 +125,18 @@
       -0.13,
       -0.06
     ],
-    "summary": "A measurement can tell EMPI that a mix changed. Dylan’s ear tells EMPI whether that change made the music better.",
+    "summary": "EMPI keeps a listener’s judgment alongside its own measurements. The same amount of space can sound empty to one listener and perfectly timed to another.",
     "example": "A note can belong to the bass at bar ten of a particular take. Later, two versions of that moment can be compared blind.",
     "systems": [
       [
         11,
         "Identity System",
-        "Keeps the musical identity, commitments and preferences EMPI brings into a session. The heart represents that identity and the listening relationship."
+        "Carries EMPI’s identity and commitments into communication. A description of a decision can change with its audience while the recorded musical decision stays the same."
       ],
       [
         15,
         "Valence Grounding System · Beatstone",
-        "Keeps the Founder’s own words and connects them to a part, a musical property and a listening decision. Disagreement with a meter is useful evidence."
+        "Keeps Dylan’s words, the musical property he describes and the direction of his preference together. A measured change in timing and a listener’s preference for that change remain distinct."
       ]
     ]
   },
@@ -164,12 +164,12 @@
       [
         7,
         "Beat Craft System",
-        "Builds parts, arranges sections and adjusts timing, tone and balance. The same musical decisions can be checked in the score and the recorded tracks."
+        "Shapes the attack of a drum, the placement of ghost notes and the entrance of whole sections. One instrument can trigger a brief change in another’s tone, leaving the rest of the phrase alone."
       ],
       [
         9,
         "Practice Dojo System",
-        "Isolates a skill in a short exercise. Repeated comparisons can expose a plateau and show whether a technique is ready to use in a full piece."
+        "Sets a short exercise and compares attempts with EMPI’s earlier work on the same skill. Once progress levels off, another variation can test whether the skill carries over."
       ]
     ]
   },
@@ -197,12 +197,12 @@
       [
         6,
         "Creative Production System",
-        "Renders the parts, mixes them, masters the result and preserves editable sources. Short listening copies keep the full recording off the phone until someone requests it."
+        "The Pattern Engine turns musical intent into checked events. SuperCollider plays them onto a shared clock. Studio can show each stage as the score becomes raw tracks, a mix and a master."
       ],
       [
         14,
         "Notification System",
-        "Decides when to ask the Founder to listen. A new musical comparison can carry a direct link into Studio. Practice and routine checks stay quiet."
+        "Checks whether a listening question is new and playable before inviting someone to hear it. A link carries the question into Studio so a listener can return to the right version."
       ]
     ]
   },
@@ -230,12 +230,12 @@
       [
         2,
         "Creative Energy System",
-        "Accounts for time and computing work. It limits how much work can be attempted without making the music depend on a language model."
+        "Rendering spends more of the working budget than listening for new material. Elapsed time restores it. A smaller budget reduces the scope of work, and a depleted one calls for rest."
       ],
       [
         10,
         "Somatic-Affective System",
-        "Combines changing internal signals to guide pacing and stability. These are computed measurements. They make no claim about subjective experience."
+        "Checks whether the planned activity fits EMPI’s current state. It can let the plan through, scale it down, delay it or redirect the effort. These signals describe software behavior."
       ]
     ]
   }

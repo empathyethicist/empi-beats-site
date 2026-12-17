@@ -37,6 +37,7 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
   }
 
   function searchLibrary() {
+    if (!publicRoom) return S.songs && showSongs();
     const q = $('#search-tracks').value.trim().toLowerCase();
     const results = S.library.filter((p) => (p.title+' '+p.id+' '+p.date).toLowerCase().includes(q));
     $('#search-summary').textContent = results.length+' of '+S.library.length+' recordings';
@@ -54,8 +55,103 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
   }
 
   // ---- library ----
+  // The index is newest first. Missing song IDs are unique legacy takes.
+  function songLibrary(projects) {
+    const genres = {lofi:'Lo-fi',boom_bap:'Boom-bap',house:'House',rnb:'R&B',trap:'Trap',
+      dnb:'Drum & bass',drill:'UK drill',uk_garage:'UK garage',jersey_club:'Jersey club'};
+    const songs = new Map(), counts = new Map();
+    for (const p of projects) {
+      const key = p.song ? 'song/'+p.song : 'take/'+p.id;
+      if (!songs.has(key)) songs.set(key, {takes:[]});
+      const song = songs.get(key);
+      song.takes.push(p);
+      if (p.certified === true && !song.certified) song.certified = p;
+    }
+    const rows = [...songs.values()];
+    const oldest = song => song.takes.at(-1);
+    // A new variation must not renumber the other works in its genre.
+    for (const row of [...rows].sort((a,b)=>String(oldest(a).made_at).localeCompare(String(oldest(b).made_at)))) {
+      const p = oldest(row), name = (p.genre || 'Studio').replaceAll('_',' ');
+      row.genre = p.hybrid || /^Hybrid:/.test(p.title) ? 'Hybrids' :
+        genres[p.genre] || name[0].toUpperCase()+name.slice(1);
+      const number = (counts.get(row.genre) || 0)+1;
+      counts.set(row.genre,number);
+      row.working = (row.genre === 'Hybrids' ? 'Hybrid' : row.genre)+' '+String(number).padStart(2,'0');
+      row.primary = row.certified || row.takes[0];
+      row.title = row.certified?.title || row.working;
+    }
+    return rows;
+  }
+
+  function takeName(p, number) {
+    const originalNumber = /\(take (\d+)\)$/i.exec(p.title)?.[1];
+    return 'Take '+(originalNumber || number)+(p.version && p.version !== 'original' ? ' · '+p.version : '');
+  }
+
+  function songRow(song) {
+    const {primary, takes, title, genre} = song;
+    function button(p, name, detail) {
+      const b = el('button',{type:'button'},el('b',{text:name}),el('small',{text:detail}));
+      b.addEventListener('click',()=>{ $('#library').close(); open(p.id); });
+      return el('li',{class:'project','data-id':p.id,'aria-current':String(S.project?.id === p.id)},b);
+    }
+    const date = p => new Date(p.made_at).toLocaleDateString([], {dateStyle:'medium'});
+    const info = [song.certified ? genre : null, primary.bpm ? primary.bpm+' BPM' : null,
+      date(primary), !song.certified && genre === 'Hybrids' ? primary.title.replace(/^Hybrid: /,'') : null];
+    const row = button(primary,title,info.filter(Boolean).join(' · '));
+    row.classList.add('song');
+    if (takes.length > 1) {
+      const versions = takes.map((p,i) => button(p,takeName(p,takes.length-i),
+        [p.certified ? 'Certified' : 'In development',p.bpm ? p.bpm+' BPM' : null,date(p)].filter(Boolean).join(' · ')));
+      const history = el('details',{class:'take-history'},el('summary',{text:takes.length+' takes','aria-label':'Show '+takes.length+' takes of '+title}),
+        el('ol',{class:'project-list'},...versions));
+      if (primary.id !== S.project?.id && takes.some(p=>p.id === S.project?.id)) history.open = true;
+      row.append(history);
+    }
+    return row;
+  }
+
+  function showSongs() {
+    const q = $('#search-tracks').value.trim().toLowerCase();
+    const genre = $('#project-genre').value;
+    const rows = S.songs.filter(r => (!genre || genre === r.genre) &&
+      [r.title,r.working,r.genre,...r.takes.flatMap(p=>[p.title,p.genre,p.version,p.id,p.bpm])].join(' ').toLowerCase().includes(q));
+    const list = $('#project-list');
+    list.replaceChildren();
+    const n = rows.reduce((sum,r)=>sum+r.takes.length,0);
+    $('#search-summary').textContent = rows.length+' song'+(rows.length === 1 ? '' : 's')+' · '+n+' take'+(n === 1 ? '' : 's');
+    if (!rows.length) {
+      list.append(el('li',{class:'empty',text:'No matching projects.'}));
+      return;
+    }
+    const certified = rows.filter(r=>r.certified).sort((a,b)=>b.primary.made_at.localeCompare(a.primary.made_at));
+    const drafts = rows.filter(r=>!r.certified).sort((a,b)=>a.genre.localeCompare(b.genre));
+    function section(name,songs) {
+      if (songs.length) list.append(el('li',{class:'collection'},el('h3',{text:name}),
+        el('ol',{class:'project-list'},...songs.map(songRow))));
+    }
+    section('Certified by EMPI',certified);
+    section('In development',drafts);
+    if (!certified.length && !genre && !q) list.append(el('li',{class:'cert-hint',
+      text:'EMPI names a take and moves it to the top when it passes both musical and engineering checks.'}));
+  }
+
+  function setSongs(projects) {
+    S.songs = songLibrary(projects);
+    const search = $('#search-tracks'), select = $('#project-genre');
+    search.placeholder = 'Find a song or take';
+    search.setAttribute('aria-label',search.placeholder);
+    search.hidden = select.hidden = $('#search-summary').hidden = false;
+    const last = select.value;
+    const genres = [...new Set(S.songs.map(row=>row.genre))].sort((a,b)=>a.localeCompare(b));
+    select.replaceChildren(el('option',{value:'',text:'All genres'}),...genres.map(g=>el('option',{value:g,text:g})));
+    if (genres.includes(last)) select.value = last;
+    showSongs();
+  }
+  $('#project-genre').addEventListener('change',showSongs);
+
   async function loadLibrary() {
-    const list = $('#project-list'); list.replaceChildren();
+    const list = $('#project-list');
     try {
       if (publicRoom) {
         S.library = (await api('./catalog.json')).filter((p) => /^p\d{8}-\d{3}$/.test(p.id));
@@ -63,15 +159,16 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
         return S.library;
       }
       const { projects = [] } = await api('/api/projects');
-      if (!projects.length) { list.append(el('li', { class: 'empty', text: 'No projects yet. When EMPI finishes a render it appears here.' })); return projects; }
-      for (const p of projects) {
-        const b = el('button', { type: 'button' }, el('b', { text: p.title }),
-          el('small', { text: `${new Date(p.made_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}, ${p.bpm} BPM${p.producer != null ? `, Producer ${p.producer.toFixed(2)}` : ''}${p.flags ? `, ${p.flags} ear note${p.flags > 1 ? 's' : ''}` : ''}` }));
-        b.addEventListener('click', () => { $('#library').close(); open(p.id); });
-        list.append(el('li', { class: 'project', 'data-id': p.id }, b));
+      // The assigned artist sees just the shared title and tempo. Their
+      // private projection contains neither song history nor a verdict.
+      if (artist) {
+        list.replaceChildren(...projects.map(p=>songRow({primary:p,takes:[p],title:p.title})));
+        return projects;
       }
+      setSongs(projects);
+      if (!projects.length) list.replaceChildren(el('li',{class:'empty',text:'EMPI’s first recorded take will appear here.'}));
       return projects;
-    } catch (e) { list.append(el('li', { class: 'state', text: `The library did not load (${e.message}). Check the studio server and try again.` })); return []; }
+    } catch (e) { list.replaceChildren(el('li', { class: 'state', text: `The library did not load (${e.message}). Check the studio server and try again.` })); return []; }
   }
 
   // Opening a second Studio link on a phone can reuse the same document.
@@ -156,10 +253,16 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
   }
 
   function renderHead(p) {
-    $('#title').textContent = p.title;
+    const song = !publicRoom && S.songs?.find(row=>row.takes.some(t=>t.id === p.id));
+    const certified = p.certification?.take === p.id;
+    $('#title').textContent = certified || !song ? p.title : song.working;
     const ramps = (((p.session || {}).stages || {}).fluidity || {}).tempo?.ramps || [];
     const facts = publicRoom ? [['Format','Stereo mix'],['Length',clock(p.duration)],['Made',shortDate(p)]] :
       [['Format',p.lanes.length ? p.lanes.length+' stems' : 'Stereo mix'],['Tempo', ramps.length ? `${p.bpm} to ${ramps[ramps.length - 1].to_bpm} BPM` : `${p.bpm} BPM`], ['Made', new Date(p.made_at).toLocaleDateString([], { dateStyle: 'medium' })]];
+    if (!publicRoom && song) {
+      const number = song.takes.length-song.takes.findIndex(t=>t.id === p.id);
+      facts.unshift([certified ? 'Certified by EMPI' : 'In development',takeName({...p,version:null},number)]);
+    }
     if (p.producer && p.producer.aggregate != null) facts.push(['Producer', p.producer.aggregate.toFixed(2)]);
     const flags = (p.ear && p.ear.flags) || [];
     if (!publicRoom && !artist) facts.push(['Ear', flags.length ? `${flags.length} note${flags.length > 1 ? 's' : ''}` : 'clean']);
@@ -1086,7 +1189,7 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
     const mine = projects.filter((p) => p.song && p.song === song);
     if (mine.length < 2) { list.append(el('li', { class: 'empty', text: 'Only one version so far. EMPI will make more and ask you to compare them.' })); return; }
     for (const p of mine) {
-      const b = el('button', { type: 'button', class: 'pill', text: `${p.version || 'original'}${p.id === S.project.id ? ' (open)' : ''}` });
+      const b = el('button', { type: 'button', class: 'pill', text: `${takeName(p,mine.length-mine.indexOf(p))}${p.certified ? ' · Certified' : ''}${p.id === S.project.id ? ' (open)' : ''}` });
       b.addEventListener('click', () => { $('#versions').close(); open(p.id); });
       list.append(el('li', {}, b));
     }
@@ -1193,7 +1296,10 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
   $('#zoom').addEventListener('click', (e) => { const mt = $('#mt'); const z = !mt.hasAttribute('data-zoom'); if (z) mt.setAttribute('data-zoom', ''); else mt.removeAttribute('data-zoom');
     e.currentTarget.setAttribute('aria-pressed', String(z)); e.currentTarget.textContent = z ? 'Zoom out' : 'Zoom in'; requestAnimationFrame(() => { redraw(); tick(true); }); });
   let rz = 0; window.addEventListener('resize', () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { redraw(); tick(true); }); });
-  $('#open-library').addEventListener('click', () => $('#library').showModal());
+  $('#open-library').addEventListener('click', async () => {
+    $('#library').showModal();
+    if (!publicRoom) await loadLibrary();
+  });
   // Everything that isn't the arrangement lives behind ⋯ so the song gets the screen.
   let connectionCheck=0;
   $('#open-more').addEventListener('click', async () => {

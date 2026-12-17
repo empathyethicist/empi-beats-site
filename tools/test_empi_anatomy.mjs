@@ -56,3 +56,26 @@ test('Anatomy loads locally as a small self-contained page',{skip:!process.env.T
   assert.ok(gzipSync(html).length<32*1024);
   assert.match(html,/id="rehearsal"/);
 });
+
+test('The scheduling example follows all six daytime outcomes without dispatch',async()=>{
+  const {runInNewContext}=await import('node:vm');
+  const page=readFileSync(new URL('../layouts/shortcodes/decision.html',import.meta.url),'utf8');
+  const learning={},energy={},events={};
+  let result;
+  const form={elements:{learning,energy},hidden:true,querySelector:()=>({
+    replaceChildren:(head,text)=>{result=[head.textContent,text];}
+  }),addEventListener:(k,v)=>{events[k]=v;}};
+  runInNewContext(page.match(/<script>([\s\S]*?)<\/script>/)[1],{document:{
+    getElementById:()=>form,createElement:()=>({}),createTextNode:s=>s
+  }});
+  assert.equal(form.hidden,false);
+  for(const [value,action] of [['create','Create'],['discover','Discover']]) {
+    learning.value=value;
+    for(const [scope,minutes] of [['full',20],['reduced',40],['none',60]]) {
+      energy.value=scope;
+      events.change();
+      assert.equal(result[0],(scope==='none'?'Rest':action)+' · Check again in '+minutes+' minutes');
+      assert.ok(result[1].length>20);
+    }
+  }
+});

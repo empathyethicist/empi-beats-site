@@ -62,3 +62,15 @@ linear-gradient(#0e2233,#09121e);box-shadow:0 20px 70px -30px #030711,inset 0 0 
 }
 @media(max-width:360px){.anatomy .body-part{min-width:35px;padding-inline:5px;font-size:.665rem}}
 @media(prefers-reduced-motion:reduce){.anatomy button{transition:none}}
+
+.decision-lab{margin:1.8rem auto;padding:clamp(1rem,3vw,1.6rem);background:#0e2233;border:1px solid #335367;border-radius:18px}
+.content .decision-lab h3{margin-top:0;font-size:1.25rem}
+.decision-lab p{color:#c7dce9;font-size:.95rem}
+#decision-demo fieldset{border:0;margin:1.1rem 0;padding:0;min-width:0}
+#decision-demo legend{padding:0;margin-bottom:.35rem;font-weight:600}
+#decision-demo label{display:inline-flex;align-items:center;gap:.5rem;min-height:44px;margin:.2rem .25rem .2rem 0;border:1px solid #496678;border-radius:14px;padding:.45rem .8rem;color:#d5ecf3;cursor:pointer}
+#decision-demo label:has(:checked){background:#294255;color:#fff1cd;border-color:#efad66}
+#decision-demo input{accent-color:#efad66;width:1rem;height:1rem;margin:0}
+#decision-demo label:has(:focus-visible){outline:2px solid #a5f3fd;outline-offset:3px}
+#decision-demo output{display:block;border-top:1px solid #416173;padding-top:1rem;line-height:1.55;color:#d5ecf3}
+#decision-demo output strong{display:block;color:#ffcc88;margin-bottom:.3rem}

@@ -1,0 +1,43 @@
+<section class="decision-lab" aria-labelledby="try-decision">
+  <h3 id="try-decision">Try the same decision with different inputs</h3>
+  <p>These six examples use EMPI’s daytime scheduling rules with no outside request. Changing them here leaves the real Studio alone.</p>
+  <form id="decision-demo" hidden>
+    <fieldset>
+      <legend>What did the last session teach EMPI?</legend>
+      <label><input type="radio" name="learning" value="create" checked> A pattern carries over</label>
+      <label><input type="radio" name="learning" value="discover"> Progress has leveled off</label>
+    </fieldset>
+    <fieldset>
+      <legend>How much working energy is left?</legend>
+      <label><input type="radio" name="energy" value="full" checked> Plenty</label>
+      <label><input type="radio" name="energy" value="reduced"> Some</label>
+      <label><input type="radio" name="energy" value="none"> Very little</label>
+    </fieldset>
+    <output aria-live="polite" aria-atomic="true"></output>
+  </form>
+  <noscript>When a pattern carries over, EMPI leans toward creating. When progress levels off, it leans toward discovering new material. Less energy narrows the work. Very little energy makes rest the next step.</noscript>
+</section>
+<script>
+(() => {
+  const form = document.getElementById('decision-demo');
+  const output = form.querySelector('output');
+  function update() {
+    const scope = form.elements.energy.value;
+    const creating = form.elements.learning.value === 'create';
+    const rest = scope === 'none';
+    const action = rest ? 'Rest' : creating ? 'Create' : 'Discover';
+    const minutes = {full:20, reduced:40, none:60}[scope];
+    const direction = creating ? 'The new pattern helped explain other grooves. Try building on it.' :
+      'More of the same is teaching very little. Listen for unfamiliar material.';
+    const sentence = rest ? 'Recovery takes priority. EMPI can consolidate memories while its energy returns.' :
+      direction + (scope === 'reduced' ? ' Keep the session short.' : ' There is room for a full session.');
+    const next = document.createElement('strong');
+    next.textContent = action + ' · Check again in ' + minutes + ' minutes';
+    output.replaceChildren(next, document.createTextNode(sentence));
+  }
+  form.addEventListener('change',update);
+  form.addEventListener('submit',event=>event.preventDefault());
+  update();
+  form.hidden = false;
+})();
+</script>

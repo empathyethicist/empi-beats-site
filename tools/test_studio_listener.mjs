@@ -329,3 +329,25 @@ test('an ensemble has monitor headroom and returning to stereo removes the trim'
   p.select(['master']);
   assert.deepEqual(values,[['master',-6,true],['master',0,false]]);
 });
+
+test('Projects promotes the measured take, keeps the new draft and isolates unknown identities',()=>{
+  const js=source('studio.js');
+  const library=vm.runInNewContext(js.slice(js.indexOf('function songLibrary('),js.indexOf('function takeName('))+'\nsongLibrary');
+  const rows=library([
+    {id:'new',song:'same',title:'House',genre:'house',made_at:'2026-12-16'},
+    {id:'older',song:'same',title:'Signals in Orbit',genre:'house',certified:true,made_at:'2026-12-14'},
+    {id:'one',title:'House',genre:'house',made_at:'2026-12-13'},
+    {id:'two',title:'House',genre:'house',made_at:'2026-12-12'},
+    {id:'mix',title:'Hybrid: House drums, R&B harmony',genre:'house',made_at:'2026-12-11'},
+    {id:'cert',hybrid:true,genre:'trap',title:'Sparks after Rain',certified:true,made_at:'2026-12-10'},
+  ]);
+  assert.equal(rows.length,5);
+  assert.equal(rows[0].primary.id,'older');
+  assert.equal(rows[0].title,'Signals in Orbit');
+  assert.equal(rows[0].takes[0].id,'new');
+  assert.equal(rows[1].title,'House 02');
+  assert.equal(rows[2].title,'House 01');
+  assert.equal(rows[3].genre,'Hybrids');
+  assert.equal(rows[4].genre,'Hybrids');
+  assert.equal(library([]).length,0);
+});
