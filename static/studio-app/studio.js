@@ -874,7 +874,7 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
   function samplerNote(x) {
     const form = el('form', { class: 'sampler-note' });
     const id = `note-${x.id}`;
-    const input = el('input', { id, name: 'text', autocomplete: 'off', placeholder: x.kind === 'flip' ? 'e.g. chop it, less like the record' : 'e.g. keep the second one, no SP, darker' });
+    const input = el('input', { id, name: 'text', autocomplete: 'off', placeholder: 'Your note…' });
     const send = el('button', { type: 'submit', class: 'pill', text: 'Tell EMPI' });
     const reply = el('p', { class: 'form-state', 'aria-live': 'polite' });
     const choices = el('div', { class: 'pick' });
@@ -910,34 +910,36 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
     for (const x of sessions) {
       const r = x.result; const k = r.kept; const flipped = x.kind === 'flip';
       const STYLE = { loop: 'a loop', chop: 'chop and rearrange', stabs: 'stabs', break: 'a break, re-cut' };
-      const head = flipped ? `${GENRE_NAME[x.genre] || x.genre} flip: ${STYLE[x.style] || x.style}` : `${GENRE_NAME[x.genre] || x.genre} ${x.voice}`;
-      const line = flipped ? `${k.said.charAt(0).toUpperCase()}${k.said.slice(1)}.` : r.decision === 'keep' ? `Kept: ${k.said}.` : r.decision === 'ask' ? `Asks you: ${k.said}.` : 'Let go: nothing it made beat the kit sound.';
+      const head = flipped ? `${GENRE_NAME[x.genre] || x.genre} flip · ${STYLE[x.style] || x.style}` : `${GENRE_NAME[x.genre] || x.genre} ${x.voice}`;
+      const line = flipped ? `${k.said.charAt(0).toUpperCase()}${k.said.slice(1)}.` : r.decision === 'keep' ? `EMPI kept ${k.said}.` : r.decision === 'ask' ? `EMPI wants your take on ${k.said}.` : 'EMPI preferred the original kit sound.';
+      const why=r.why.charAt(0).toUpperCase()+r.why.slice(1);
       const detail = flipped
-        ? `From EMPI's own records: ${r.why}. Rhythm ${Math.round(x.source_match * 100)}% like the record, harmony ${Math.round((x.harmony_kept ?? 0) * 100)}% kept.`
-        : `Why: ${r.why}. Tried ${x.tried} sounds from ${x.sources.length} source${x.sources.length > 1 ? 's' : ''}; wanted ${x.want.join(', ') || 'the kit'}.`;
-      const li = el('li', { class: 'change' }, el('div', { class: 'bubble' },
-        el('h3', { class: 'jam-h', text: head }), el('p', { text: line }),
-        el('p', { class: 'form-state', text: detail })));
-      const row = el('div', { class: 'pick' });
-      const choices=el('div',{class:'sample-choices',role:'group','aria-label':'Jump to a sound',hidden:true});
-      const message=el('p',{class:'form-state sample-status','aria-live':'polite',hidden:true});
-      const btn = (label,src,segments) => {
-        const button=el('button',{type:'button',class:'pill','aria-pressed':'false',text:label});
-        const view={button,label,src,choices,message,segments,best:x.best,buttons:[]};
+        ? `${why}. Rhythm similarity ${Math.round(x.source_match * 100)}% · Harmony kept ${Math.round((x.harmony_kept ?? 0) * 100)}%`
+        : `${why}. EMPI tried ${x.tried} sounds from ${x.sources.length} source${x.sources.length > 1 ? 's' : ''} looking for ${x.want.join(', ') || 'the kit'}.`;
+      const row=el('div',{class:'sample-bank',role:'group','aria-label':head});
+      const choices=el('div',{class:'sample-choices',role:'group','aria-label':'Jump to a sound'});
+      const message=el('p',{class:'sample-status',role:'status',hidden:true});
+      const pad = (kind,label,src,segments) => {
+        const button=el('button',{type:'button',class:'sample-pad '+kind,'aria-pressed':'false'},
+          el('span',{class:'sample-icon','aria-hidden':'true'}),label);
+        const view={button,label:flipped?label.toLowerCase():label,src,message,segments,best:x.best,buttons:[]};
         button.addEventListener('click',()=>samples.select(view));
         row.append(button);
         for (const [i,s] of (segments||[]).entries()) {
-          const b=el('button',{type:'button',text:String(i+1),
+          const b=el('button',{type:'button',class:'sample-pad',text:String(i+1),
             'aria-label':'Play sound '+(i+1)+' of '+segments.length+(x.best?.[i]?.said?' · '+x.best[i].said:'')});
           b.addEventListener('click',()=>samples.select(view,s.start));
           choices.append(b);
           view.buttons.push(b);
         }
       };
-      btn(flipped ? 'The record' : 'Before', x.clips.before);
-      if (x.clips.after) btn(flipped ? 'The flip' : r.decision === 'keep' ? 'After' : 'EMPI’s pick', x.clips.after);
-      if (x.clips.tour) btn('What EMPI tried', x.clips.tour.clip, x.clips.tour.segments);
-      li.firstChild.append(row,choices,message,samplerNote(x)); list.append(li);
+      pad('original', flipped ? 'The record' : 'Before', x.clips.before);
+      if (x.clips.after) pad('flip', flipped ? 'The flip' : r.decision === 'keep' ? 'After' : 'EMPI’s pick', x.clips.after);
+      if (x.clips.tour) pad('tried', 'What EMPI tried', x.clips.tour.clip, x.clips.tour.segments);
+      if (choices.childElementCount) row.append(choices);
+      list.append(el('li',{class:'sample-session'},
+        el('h3',{text:head}),row,message,el('p',{text:line}),
+        el('details',{},el('summary',{text:'What EMPI heard'}),el('p',{text:detail})),samplerNote(x)));
     }
   }
 

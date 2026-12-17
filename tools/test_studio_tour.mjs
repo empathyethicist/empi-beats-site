@@ -237,7 +237,7 @@ function sampler(t) {
   function button() {
     return { setAttribute(name,value){ this[name]=value; },removeAttribute(name){ delete this[name]; } };
   }
-  const row={button:button(),message:{},choices:{},label:'What EMPI tried',src:'/sampler-media/id/tour-v1.m4a',
+  const row={button:button(),message:{},label:'What EMPI tried',src:'/sampler-media/id/tour-v1.m4a',
     segments:Array.from({length:6},(_,i)=>({start:i*3.04,end:(i+1)*3.04})),
     best:Array.from({length:6},(_,i)=>({said:'Tone '+(i+1),words:['warm']})),
     buttons:Array.from({length:6},button)};
@@ -248,6 +248,30 @@ function sampler(t) {
   };
   return {players,row,ready};
 }
+
+test('tapping a numbered pad can start cold and switching sides releases its light and audio',t=>{
+  const {players,row,ready}=sampler(t);
+  const ctl=samplerPreview();
+  t.after(ctl.stop);
+  ctl.select(row,row.segments[4].start);
+  const a=players[0];
+  ready(a);
+  assert.equal(a.currentTime,row.segments[4].start);
+  assert.equal(row.buttons[4]['aria-current'],'true');
+  const side={...row,button:{setAttribute(k,v){ this[k]=v; }},label:'the flip',src:'/after.m4a',segments:null,buttons:[]};
+  ctl.select(side);
+  assert.ok(a.reset && !a.src);
+  assert.equal(row.button['aria-pressed'],'false');
+  assert.equal(row.buttons[4]['aria-current'],undefined);
+  ready(players[1]);
+  assert.equal(side.button['aria-pressed'],'true');
+  assert.equal(side.message.textContent,'Playing the flip');
+  ctl.select(side);
+  assert.equal(side.button['aria-pressed'],'false');
+  ctl.select(side);
+  assert.equal(players.length,2);
+  assert.equal(side.button['aria-pressed'],'true');
+});
 
 test('the six audition jumps seek one player and pause resumes at the exact position',t=>{
   const {players,row,ready}=sampler(t);
@@ -275,7 +299,9 @@ test('the six audition jumps seek one player and pause resumes at the exact posi
   samples.pause();
   assert.ok(a.paused);
   samples.stop();
-  assert.ok(row.choices.hidden && a.reset && !a.src);
+  assert.ok(row.message.hidden && a.reset && !a.src);
+  assert.equal(row.button['aria-pressed'],'false');
+  assert.ok(row.buttons.every(b=>!b['aria-current']));
 });
 
 test('changing sounds releases the previous request and late events cannot interrupt another row',t=>{

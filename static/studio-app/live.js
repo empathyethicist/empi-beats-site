@@ -209,7 +209,17 @@ export function liveStudio({stop,asks,groups,openProject,artist,onAuth,pinned}) 
     lamp.hidden=!name;
     if (lamp.textContent!==name) lamp.textContent=name;
     lamp.toggleAttribute('data-lit',name==='Recording');
-    $('rejoin').toggleAttribute('data-recording',recorderLabel(current,connected)==='Recording');
+    // Studio follows the current take even while the live sheet is closed.
+    // An older take can still be on the sheet's independent playhead.
+    const status=recorderLabel(current,connected);
+    const header=$('studio-recorder');
+    header.toggleAttribute('data-lit',status==='Recording');
+    const description=connected?'EMPI recorder · '+(status||'Idle'):'Recording status unavailable';
+    if (header.title!==description) {
+      header.title=description;
+      $('recorder-status').textContent=description;
+    }
+    $('rejoin').toggleAttribute('data-recording',status==='Recording');
   }
   function draw() {
     cancelAnimationFrame(tick);
@@ -482,7 +492,7 @@ export function liveStudio({stop,asks,groups,openProject,artist,onAuth,pinned}) 
       if (request!==ctrl) return;
       if (r.status===401 || r.status===403) {
         if (room.open) room.close();
-        monitor.dispose(); monitor.take=null; current=stamp=null;
+        monitor.dispose(); monitor.take=null; current=stamp=null; unavailable();
         $('rejoin').hidden=true;
         if (r.status===401 || !artist) {paused=true;return false;}
         wait=6000;
@@ -507,8 +517,15 @@ export function liveStudio({stop,asks,groups,openProject,artist,onAuth,pinned}) 
     }
     return false;
   }
+  function unavailable() { connected=false;light(); }
+  window.addEventListener('offline',()=>{
+    unavailable();
+    request?.abort();request=null;clearTimeout(timer);
+  });
+  window.addEventListener('online',()=>{if (!document.hidden) visible();});
   function visible() {
     if (document.hidden) {
+      unavailable();
       if (room.open) {mixing.pause();monitor.stop();draw();}
       request?.abort();request=null;clearTimeout(timer);
     } else if (!paused) {stamp='';refresh();}
@@ -668,7 +685,7 @@ export function liveStudio({stop,asks,groups,openProject,artist,onAuth,pinned}) 
     if (room.open && monitor.take) {sections(monitor.take.score);render(monitor.take);}
   });
   document.addEventListener('visibilitychange',visible);
-  window.addEventListener('pagehide',()=>{request?.abort();request=null;clearTimeout(timer);mixing.dispose();monitor.dispose();});
+  window.addEventListener('pagehide',()=>{unavailable();request?.abort();request=null;clearTimeout(timer);mixing.dispose();monitor.dispose();});
   window.addEventListener('pageshow',e=>{if(e.persisted)visible();});
   return {tempo:()=>room.open?monitor.take?.score.bpm:null,start:()=>refresh(true),projectChanged:()=>{if (room.open && monitor.take) render(monitor.take);}};
 }

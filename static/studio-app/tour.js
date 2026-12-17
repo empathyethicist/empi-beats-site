@@ -247,7 +247,6 @@ export function samplerPreview(timeout=12000) {
     row.button.setAttribute('aria-pressed',String(playing));
     row.message.textContent=text;
     row.message.hidden=!text;
-    row.choices.hidden=!row.segments?.length || !text;
     for (const [i,b] of row.buttons.entries()) {
       if (i===index) b.setAttribute('aria-current','true');
       else b.removeAttribute('aria-current');

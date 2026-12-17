@@ -104,18 +104,18 @@ html:has(#live[open]) { overflow: hidden; }
 }
 
 /* EMPI owns the recorder. The jewel stays dark during rehearsal. */
-#live-recorder {
+.recorder {
   display: inline-flex; align-items: center; gap: 7px; flex-shrink: 0; margin-right: auto;
   font-weight: 650; font-size: 12px; line-height: 1; letter-spacing: .055em;
   text-transform: uppercase; color: var(--color-ink-2);
 }
 #live-recorder[hidden] { display: none; }
-#live-recorder::before {
+.recorder::before {
   content: ""; width: 10px; height: 10px; border-radius: 50%; background: #243342;
   box-shadow: inset 0 2px 3px #080e17,0 0 0 1px #516171;
 }
-#live-recorder[data-lit], #rejoin[data-recording] { color: #ff9a95; }
-#live-recorder[data-lit]::before, #rejoin[data-recording]::before {
+.recorder[data-lit], #rejoin[data-recording] { color: #ff9a95; }
+.recorder[data-lit]::before, #rejoin[data-recording]::before {
   background: radial-gradient(circle at 35% 28%,#ffe3db 1%,#ff5246 35%,#e51321 75%);
   box-shadow: 0 0 0 1px #ff817c,0 0 10px 2px #ff233780;
 }

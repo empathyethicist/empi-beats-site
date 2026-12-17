@@ -24,6 +24,7 @@
 <a class="skip" href="#main">Skip to the studio</a>
 <header class="bar">
   <a class="mark" href="https://empibeats.com/" rel="home noreferrer" aria-label="EMPI Beats home" title="EMPI Beats home"><img class="avatar" id="avatar" src="img/empi-neutral.png" alt="EMPI, listening" width="40" height="40"><span class="mark-text">EMPI’s Studio</span></a>
+  <span id="studio-recorder" class="recorder" role="status" aria-atomic="true" title="Recording status unavailable"><span aria-hidden="true">REC</span><span class="sr-only" id="recorder-status">Recording status unavailable</span></span>
   <button class="pill" type="button" id="open-library" disabled aria-haspopup="dialog">Projects</button>
   <button class="pill pill-signal" type="button" id="open-asks" disabled aria-haspopup="dialog">EMPI’s Listen Room <span id="ask-count" class="count">0</span></button>
 </header>
@@ -148,7 +149,7 @@
       <button type="button" class="pill" id="live-asks">EMPI’s Listen Room</button>
       <button type="button" class="pill" data-close>Close</button>
     </div>
-    <p class="live-meta"><strong id="live-state"></strong><span id="live-recorder" role="status" hidden></span><span id="live-facts"></span></p>
+    <p class="live-meta"><strong id="live-state"></strong><span id="live-recorder" class="recorder" role="status" hidden></span><span id="live-facts"></span></p>
     <div class="live-head">
       <h2 id="live-title" aria-live="polite">EMPI’s Studio</h2>
       <p class="live-detail" id="live-detail"></p>
@@ -295,7 +296,93 @@
 
 <dialog id="sampler" class="sheet" aria-labelledby="sampler-h">
   <div class="sheet-head"><h2 id="sampler-h">EMPI’s sampler</h2><button class="pill" type="button" data-close>Close</button></div>
-  <p class="form-state">EMPI plays its kit sounds on its own (pitch, chop, tone, the classic samplers) and digs its own pressed records for loops, chops, stabs and breaks to flip.</p>
+  <svg id="sampler-bench" viewBox="0 0 640 216" role="img" aria-label="EMPI’s sixteen-pad sampler between two crates of vinyl records" focusable="false">
+    <defs>
+      <radialGradient id="bench-light" cy="22%" r="84%">
+        <stop stop-color="#35566a"/><stop offset="1" stop-color="#0b131f"/>
+      </radialGradient>
+      <linearGradient id="bench-case" x2=".2" y2="1">
+        <stop stop-color="#eae3d5"/><stop offset="1" stop-color="#aaa79f"/>
+      </linearGradient>
+      <linearGradient id="bench-wax" x2="1" y2=".4">
+        <stop stop-color="#0a111c"/><stop offset=".25" stop-color="#3f4e61"/>
+        <stop offset=".43" stop-color="#0a101b"/><stop offset=".69" stop-color="#111b28"/>
+        <stop offset=".85" stop-color="#344354"/><stop offset="1" stop-color="#080f19"/>
+      </linearGradient>
+      <g id="bench-crate">
+        <ellipse cx="80" cy="190" rx="77" ry="11" fill="#070d18"/>
+        <path fill="#422d27" d="M5 90h150v100H5z"/>
+        <g stroke="#121d2a" stroke-width="2">
+          <path fill="#ce8355" d="M22 130 11 54l125-18 10 94z"/>
+          <path fill="#efcf88" d="M15 130 21 37l127 13-7 80z"/>
+          <path fill="#43858b" d="M15 130 10 60l130-9 7 79z"/>
+        </g>
+        <circle cx="80" cy="77" r="63" fill="url(#bench-wax)" stroke="#060b11" stroke-width="3"/>
+        <g stroke="#8193aa" stroke-opacity=".33" fill="none">
+          <circle cx="80" cy="77" r="59"/><circle cx="80" cy="77" r="53"/>
+          <circle cx="80" cy="77" r="50"/><circle cx="80" cy="77" r="43"/>
+          <circle cx="80" cy="77" r="37"/><circle cx="80" cy="77" r="34"/>
+        </g>
+        <circle cx="80" cy="77" r="23" fill="currentColor"/>
+        <circle cx="80" cy="77" r="17" stroke="#101a27" stroke-opacity=".45" fill="none"/>
+        <circle cx="80" cy="77" r="4" fill="#111a26"/>
+        <path d="M8 83 152 101v33H8z" fill="#d8bca3"/>
+        <path d="M8 87 152 105v29H8z" fill="#a2493b"/>
+        <path d="M9 103 149 89v41H9z" fill="#b2c6b7"/>
+        <path d="M9 107 149 93v37H9z" fill="#365565"/>
+        <path fill="#905438" d="M0 110h160v23h-4v56H4v-56H0z"/>
+        <path fill="#c77d4c" d="M0 110h160v20H0zM5 136h150v21H5zM5 163h150v21H5z"/>
+        <path stroke="#edb77e" stroke-width="3" d="M0 110h160M5 136h150M5 163h150"/>
+        <rect x="51" y="116" width="58" height="10" rx="5" fill="#271e20"/>
+        <path stroke="#764732" stroke-width="14" d="M17 134v55m126 0v-55"/>
+        <path stroke="#dea871" stroke-width="4" stroke-linecap="round" d="M17 143v.1m0 33v.1m126 0v-.1m0-33v-.1"/>
+      </g>
+      <g id="bench-key">
+        <rect y="3" width="30" height="30" rx="5" fill="#131b26"/>
+        <rect width="30" height="29" rx="5" fill="currentColor"/>
+        <path d="M4 3h22" stroke="#fff" opacity=".42" stroke-width="2" stroke-linecap="round"/>
+      </g>
+      <g id="bench-row">
+        <use href="#bench-key"/><use href="#bench-key" x="35"/><use href="#bench-key" x="70"/><use href="#bench-key" x="105"/>
+      </g>
+      <g id="bench-dial">
+        <circle cy="2" r="11" fill="#64605b"/><circle r="10" fill="#222c38"/>
+        <path d="M0-8v5" stroke="#f8e9d8" stroke-width="2"/>
+      </g>
+    </defs>
+    <rect width="640" height="216" fill="url(#bench-light)"/>
+    <path d="M191 154C138 145 197 30 152 4S240-24 235 34M267 42C260-29 432-14 461 9S472 151 523 155" stroke="#0a1018" stroke-width="6" fill="none"/>
+    <use href="#bench-crate" x="17" y="4" color="#f19859" transform="rotate(-4 97 100)"/>
+    <use href="#bench-crate" x="463" y="4" color="#68ced0" transform="rotate(4 543 100)"/>
+    <g transform="translate(186 21)">
+      <rect y="12" width="268" height="170" rx="12" fill="#070d15"/>
+      <rect y="7" width="268" height="170" rx="12" fill="#615e5e"/>
+      <rect width="268" height="170" rx="12" fill="url(#bench-case)" stroke="#fff2d7"/>
+      <text x="15" y="26" font-family="Arial,sans-serif" font-size="18" font-weight="900" letter-spacing="1" fill="#162333">EMPI</text>
+      <path stroke="#ba4933" stroke-width="4" d="M71 17h26m-26 7h26"/>
+      <rect x="13" y="36" width="86" height="38" rx="5" fill="#1c2b34"/>
+      <rect x="18" y="41" width="76" height="28" rx="2" fill="#65c8bc"/>
+      <path d="M21 55h70m-66-3v6m4-11v16m4-13v10m4-16v22m4-16v10m4-7v4m4-6v8m4-13v18m4-16v14m4-10v6m4-5v4m4-9v14m4-18v22m4-19v16m4-13v10m4-7v4" stroke="#193846" stroke-width="2"/>
+      <use href="#bench-dial" transform="translate(25 94) rotate(-45)"/>
+      <use href="#bench-dial" transform="translate(56 94) rotate(30)"/>
+      <use href="#bench-dial" transform="translate(87 94) rotate(-20)"/>
+      <circle cx="36" cy="135" r="23" fill="#172330" stroke="#76716b" stroke-width="3"/>
+      <circle cx="36" cy="135" r="19" fill="#344351" stroke="#87919d" stroke-dasharray="2 3" stroke-width="3"/>
+      <circle cx="43" cy="129" r="5" fill="#172330"/>
+      <rect x="69" y="116" width="29" height="16" rx="3" fill="#25303b"/>
+      <rect x="69" y="139" width="29" height="16" rx="3" fill="#25303b"/>
+      <path class="bench-play" d="M81 119l8 5-8 5z" fill="#8eaaa8"/>
+      <path fill="#c6d3d2" d="M80 143h8v8h-8z"/>
+      <rect x="110" y="11" width="147" height="148" rx="7" fill="#373f4a"/>
+      <g transform="translate(116 17)" color="#d4cfc5">
+        <use href="#bench-row"/><use href="#bench-row" y="35"/><use href="#bench-row" y="70"/><use href="#bench-row" y="105"/>
+        <use href="#bench-key" x="70" color="#8ad4c8"/><use href="#bench-key" y="35" x="35" color="#76c6c4"/>
+        <use href="#bench-key" y="70" x="105" color="#f2bc71"/><use href="#bench-key" y="105" class="bench-original" color="#f2bc71"/>
+        <use href="#bench-key" y="105" x="35" class="bench-flip" color="#76c6c4"/>
+      </g>
+    </g>
+  </svg>
+  <p class="sampler-hint">Tap to play or pause. Hit another pad to compare.</p>
   <ol id="sampler-list" class="change-list"></ol>
 </dialog>
 

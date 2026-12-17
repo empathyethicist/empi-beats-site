@@ -20,6 +20,18 @@ test('Listen Room keeps the vertical feed, old links, private sign-in and naviga
   assert.doesNotMatch(html+source('studio.js')+source('account.js')+source('player.js'),/EMPI Asks/);
 });
 
+test('Studio keeps the recorder between the face and Projects, outside the live dialog',()=>{
+  const bar=source('index.html').match(/<header class="bar">([\s\S]*?)<\/header>/)[1];
+  assert.match(bar,/id="avatar"[\s\S]*id="studio-recorder"[^>]*role="status"[\s\S]*id="recorder-status"[\s\S]*id="open-library"/);
+  assert.doesNotMatch(bar,/<button[^>]*id="studio-recorder"/);
+});
+
+test('the sampler shows its local illustration above sessions without loading media',()=>{
+  const sheet=source('index.html').match(/<dialog id="sampler"[\s\S]*?<\/dialog>/)[0];
+  assert.match(sheet,/<svg id="sampler-bench"[^>]*role="img"[^>]*aria-label="[^"]+"[\s\S]*<\/svg>[\s\S]*id="sampler-list"/);
+  assert.doesNotMatch(sheet,/<(?:audio|video|image|img)\b|href="(?!#)/);
+});
+
 test('AAC pages overlap only for decoder priming and trim the last packet', () => {
   const t = { page:131072,frames:262149,rate:44100,start:44,sizes:Array(258).fill(100) };
   assert.deepEqual([0,1,2,3].map((n) => {
