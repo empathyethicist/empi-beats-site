@@ -1296,8 +1296,127 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
   $('#zoom').addEventListener('click', (e) => { const mt = $('#mt'); const z = !mt.hasAttribute('data-zoom'); if (z) mt.setAttribute('data-zoom', ''); else mt.removeAttribute('data-zoom');
     e.currentTarget.setAttribute('aria-pressed', String(z)); e.currentTarget.textContent = z ? 'Zoom out' : 'Zoom in'; requestAnimationFrame(() => { redraw(); tick(true); }); });
   let rz = 0; window.addEventListener('resize', () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { redraw(); tick(true); }); });
+  // Only the button submits. Reopening Projects after a dropped connection
+  // reads the last reservation, including a session that outlived this page.
+  function describeChoice({genre,bpm,hybrid,roles}) {
+    const name=g=>({lofi:'Lo-fi',boom_bap:'Boom-bap',rnb:'R&B',dnb:'Drum & bass',
+      drill:'UK drill',uk_garage:'UK garage'})[g] || g[0].toUpperCase()+g.slice(1).replaceAll('_',' ');
+    if (!hybrid) return 'Single style · '+name(genre)+' · '+bpm+' BPM';
+    const groups=new Map();
+    for (const part of ['drums','kit','bass','harmony','melody','orchestra']) {
+      const owner=roles[part];
+      if (!groups.has(owner)) groups.set(owner,[]);
+      groups.get(owner).push(part==='orchestra'?'orchestration':part);
+    }
+    const list=new Intl.ListFormat('en-GB');
+    return ['Hybrid',bpm+' BPM',...[...groups].map(([g,parts])=>name(g)+' '+list.format(parts))].join(' · ');
+  }
+
+  function ideaRow(idea) {
+    const row=el('article');
+    const labels={choosing:'Choosing a direction',practicing:'Rehearsing',saving:'Saving the take',
+      saved:'Saved',practice:'Practice only · No recording',interrupted:'Session interrupted'};
+    const time=new Date(idea.started).toLocaleString([],{dateStyle:'short',timeStyle:'short'});
+    row.append(el('b',{text:idea.title || labels[idea.phase] || 'Private idea'}));
+    if (idea.choice) row.append(el('span',{text:describeChoice(idea.choice)}));
+    const count=idea.attempts;
+    row.append(el('small',{text:[time,count && count+' take'+(count===1?'':'s'),
+      idea.choice?.source==='practice' && 'Revisiting an open lesson'].filter(Boolean).join(' · ')}));
+    if (idea.project) {
+      const button=el('button',{class:'pill',type:'button',text:'Open project','aria-label':'Open project '+idea.title});
+      button.onclick=()=>{ $('#library').close(); open(idea.project); };
+      row.append(button);
+    }
+    return row;
+  }
+
+  const invite=$('#surprise'), join=$('#idea-live'), library=$('#library');
+  let founder=false, latestIdea, previousKey, timer, revision=0;
+  function watchIdeas(ms) {
+    clearTimeout(timer);
+    if (library.open && !document.hidden) timer=setTimeout(()=>readIdeas(),ms);
+  }
+  async function readIdeas(submit=false) {
+    if (!founder || !library.open || (submit && (invite.disabled || latestIdea===undefined))) return;
+    const ticket=++revision;
+    clearTimeout(timer);
+    invite.disabled=true;
+    const status=$('#idea-status');
+    if (submit) status.textContent='Asking Empi…';
+    const request={cache:'no-store',redirect:'error',signal:globalThis.AbortSignal?.timeout?.(12000)};
+    if (submit) Object.assign(request,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({after:latestIdea?.id || null})});
+    try {
+      const reply=await fetch('/account/surprise',request);
+      if (ticket!==revision) return;
+      if (reply.status===403) {
+        $('#idea-latest').replaceChildren();
+        $('#idea-results').hidden=join.hidden=true;
+        status.textContent='Sign in with your Founder passkey to start an idea.';
+        return;
+      }
+      if (!reply.ok) throw Error();
+      const {latest,previous,blocked,wait_ms}=await reply.json();
+      if (ticket!==revision) return;
+      if (!Array.isArray(previous)) throw Error();
+      const saved=latest?.project && latest.project!==latestIdea?.project;
+      const results=$('#idea-results');
+      results.hidden=!latest;
+      if (latest && (blocked==='busy' || submit || latestIdea!==undefined && latestIdea?.id!==latest.id)) {
+        results.open=true;
+      }
+      const messages={busy:'Empi is working. You can close Projects and come back.',
+        live:'The Studio is live. Try again when the session ends.',
+        storage:'The Studio needs more space before another session.',
+        rest:'Empi is resting. Try again in about '+Math.max(1,Math.ceil(wait_ms/60000))+' min.'};
+      const message=messages[blocked] || '';
+      if (message!==status.textContent) status.textContent=message;
+      if (JSON.stringify(latest)!==JSON.stringify(latestIdea)) {
+        $('#idea-latest').replaceChildren(...(latest ? [ideaRow(latest)] : []));
+        if (latest) {
+          const label=latest.choice?.hybrid?'Hybrid':latest.choice?'Single style':null;
+          const phase={saved:'Saved',practice:'Practice only',interrupted:'Interrupted'}[latest.phase];
+          $('#idea-results > summary').textContent=['Latest idea',label,phase].filter(Boolean).join(' · ');
+          if (!message && results.open && phase) status.textContent=latest.title?'Your project is ready.':'';
+        }
+      }
+      if (previousKey!==latest?.id) {
+        $('#idea-history').hidden=!previous.length;
+        $('#idea-history ol').replaceChildren(...previous.map(i=>el('li',{},ideaRow(i))));
+        previousKey=latest?.id;
+      }
+      latestIdea=latest;
+      invite.disabled=!!blocked;
+      join.hidden=blocked!=='busy' || !live?.canJoin();
+      if (saved) loadLibrary();
+      if (blocked==='busy' || blocked==='live') watchIdeas(2500);
+      if (blocked==='rest') watchIdeas(Math.min(wait_ms+1000,60000));
+    } catch {
+      if (ticket!==revision) return;
+      status.textContent='Checking the connection. You can leave Projects and come back.';
+      join.hidden=true;
+      watchIdeas(5000);
+    }
+  }
+  invite.addEventListener('click',()=>readIdeas(true));
+  join.addEventListener('click',()=>{
+    if (!live.canJoin()) return readIdeas();
+    library.close();
+    live.joinActive();
+  });
+  library.addEventListener('close',()=>{
+    ++revision;
+    clearTimeout(timer);
+    invite.disabled=true;
+    $('#idea-results').open=$('#idea-history').open=false;
+  });
+  document.addEventListener('visibilitychange',()=>{
+    if (!document.hidden && library.open) readIdeas();
+    else clearTimeout(timer);
+  });
   $('#open-library').addEventListener('click', async () => {
-    $('#library').showModal();
+    library.showModal();
+    if (founder) readIdeas();
     if (!publicRoom) await loadLibrary();
   });
   // Everything that isn't the arrangement lives behind ⋯ so the song gets the screen.
@@ -1458,6 +1577,8 @@ import { liveStudio, activeJam, freshBeat, jamStatus } from './live.js';
     const pinned=/^[a-f0-9]{32}$/.test(params.get('room'))?params.get('room'):null;
     publicRoom = website && (!account || params.get('view')==='recordings');
     artist = !publicRoom && account?.role === 'artist';
+    founder=website && !publicRoom && account?.role==='founder';
+    $('#surprises').hidden=!founder;
     document.documentElement.toggleAttribute('data-listening',publicRoom);
     // The first tap should reach the right menu, even on a cold phone launch.
     for (const id of ['open-library','open-asks','open-more']) document.getElementById(id).disabled = false;

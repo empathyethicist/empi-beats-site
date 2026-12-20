@@ -648,6 +648,17 @@ a.pill { display: inline-flex; align-items: center; text-decoration: none; }
 .composer p:empty { display: none; }
 
 /* Private song library. The public archive keeps its recording search. */
+#surprises { padding: var(--space-sm) 0 var(--space-md); overflow-wrap: anywhere; }
+#surprises .idea-actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+#surprises button { min-height: 44px; white-space: normal; }
+#surprise:enabled { background: var(--color-accent); color: var(--color-accent-ink); font-weight: 650; }
+#surprises p, #surprises small { margin: 6px 0 0; font-size: var(--text-sm); line-height: 1.45; }
+#surprises p:empty { display: none; }
+#idea-hint, #surprises small { color: var(--color-muted); }
+#surprises article { display: grid; gap: 5px; margin-top: 10px; padding: 12px; background: var(--color-paper); border-radius: var(--radius-card); }
+#surprises article button { justify-self: start; margin-top: 4px; }
+#idea-results summary { cursor: pointer; color: var(--color-link); padding-block: 10px; }
+#idea-history ol { list-style: none; margin: 0; padding: 0; }
 #library:has(#project-genre:not([hidden])) .library-filters {
   display:grid; grid-template-columns:minmax(0,1fr) minmax(7.5rem,36%); gap:8px;
 }

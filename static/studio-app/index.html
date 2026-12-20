@@ -504,6 +504,22 @@
 
 <dialog id="library" class="sheet" aria-labelledby="library-h">
   <div class="sheet-head"><h2 id="library-h">Projects</h2><button class="pill" type="button" data-close>Close</button></div>
+  <section id="surprises" aria-label="Private ideas" hidden>
+    <div class="idea-actions">
+      <button class="pill" type="button" id="surprise" aria-describedby="idea-hint" disabled>Surprise Me, Empi</button>
+      <button class="pill" type="button" id="idea-live" hidden>Join live</button>
+    </div>
+    <p id="idea-hint">Start one private idea. Empi chooses the sound and whether to record.</p>
+    <p id="idea-status" role="status"></p>
+    <details id="idea-results" hidden>
+      <summary></summary>
+      <div id="idea-latest"></div>
+      <details id="idea-history" hidden>
+        <summary>Earlier ideas</summary>
+        <ol></ol>
+      </details>
+    </details>
+  </section>
   <div class="library-filters">
     <select id="project-genre" aria-label="Filter projects by genre" hidden></select>
     <input type="search" id="search-tracks" aria-label="Find a recording" placeholder="Find a recording" hidden>

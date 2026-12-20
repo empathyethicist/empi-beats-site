@@ -351,3 +351,17 @@ test('Projects promotes the measured take, keeps the new draft and isolates unkn
   assert.equal(rows[4].genre,'Hybrids');
   assert.equal(library([]).length,0);
 });
+
+test('Surprise Me, Empi belongs to Projects and shows the roles behind a hybrid',()=>{
+  const page=source('index.html'), js=source('studio.js');
+  const library=page.match(/<dialog id="library"[\s\S]*?<\/dialog>/)[0];
+  assert.match(library,/id="surprises"[^>]*hidden[\s\S]*id="surprise"[^>]*disabled[^>]*>Surprise Me, Empi</);
+  assert.equal(page.split('Surprise Me, Empi').length,2);
+  const describe=vm.runInNewContext(js.slice(js.indexOf('function describeChoice('),js.indexOf('function ideaRow('))+'\ndescribeChoice');
+  assert.equal(describe({genre:'rnb',bpm:92,hybrid:false}),'Single style · R&B · 92 BPM');
+  const roles={drums:'boom_bap',kit:'boom_bap',harmony:'rnb',melody:'rnb',bass:'boom_bap',orchestra:'rnb'};
+  const hybrid=describe({roles,bpm:94,hybrid:true});
+  assert.equal(hybrid,'Hybrid · 94 BPM · Boom-bap drums, kit and bass · R&B harmony, melody and orchestration');
+  assert.equal(describe({roles:{...roles,bass:'house'},bpm:100,hybrid:true}).includes('House bass'),true);
+  assert.match(js,/!publicRoom && account\?\.role==='founder'/);
+});
